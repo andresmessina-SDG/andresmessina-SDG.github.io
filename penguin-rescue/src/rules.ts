@@ -180,3 +180,34 @@ export function gustTo(c: Cell, d: Cell, ch: (c: Cell) => string, walkable: (c: 
   for (let gaps = 0; ch(n) === GAP && gaps < 3; gaps++) n = [n[0] + d[0], n[1] + d[1]];
   return walkable(n) ? n : null;
 }
+
+/**
+ * First frost: the lake freezes one ring at a time, a ring every few moves. A cell's ring is how far it
+ * is from land (the bank, an islet or a rock frozen in the lake), so ice creeps out from every shore.
+ */
+export const FROST_EVERY = 3;
+/** The frost ring reached after `turn` moves: nothing at first, then one more ring every FROST_EVERY. */
+export const frostLevel = (turn: number) => Math.floor(turn / FROST_EVERY);
+export function frostRings(map: string[], water: string): number[][] {
+  const ring = map.map((r) => [...r].map(() => 0));
+  const q: Cell[] = [];
+  map.forEach((r, z) => [...r].forEach((ch, x) => { if (!water.includes(ch)) q.push([x, z]); }));
+  const lake = (ch: string | undefined) => ch === '$' || ch === ')';
+  for (let i = 0; i < q.length; i++) {
+    const [x, z] = q[i], d = ring[z][x];
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, nz = z + dz;
+      if (!lake(map[nz]?.[nx]) || ring[nz][nx]) continue;
+      ring[nz][nx] = d + 1;
+      q.push([nx, nz]);
+    }
+  }
+  return ring;
+}
+/** How far a lit lantern's warmth reaches along the channel. */
+export const LAMP_REACH = 2;
+/** Is this lake cell ice now? Channel cells near a lit lantern stay open, and so does Grimfin's hole. */
+export function isFrozen(c: Cell, ch: string, ring: number, level: number, lit: Cell[], hole: Cell) {
+  if (ring === 0 || ring > level || same(c, hole)) return false;
+  return !(ch === ')' && lit.some((l) => manhattan(l, c) <= LAMP_REACH));
+}

@@ -240,7 +240,7 @@ let shownTurnBtns = '';
 function syncActions() {
   const L = game.level;
   const turns = !!(L?.def.orca && L.ready);
-  const waits = turns || !!((L?.def.tide || L?.def.wind) && L.ready);
+  const waits = turns || !!((L?.def.tide || L?.def.wind || L?.def.frost) && L.ready);
   const state = `${turns}${waits}${game.fish}${game.undoable}${game.canUndo}`;
   if (state === shownTurnBtns) return;
   shownTurnBtns = state;

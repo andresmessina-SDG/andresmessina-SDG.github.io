@@ -2195,3 +2195,185 @@ export function leafPile(seed: number) {
   }
   return c;
 }
+
+// ---------------------------------------------------------------- first frost
+
+/** The snowy owl: round and white with dark flecks, golden eyes, and a lilac knitted shawl. */
+export function owl() {
+  const c = makeCanvas(240, 300);
+  const g = ctx2d(c);
+  layer(g, () => ell(g, 120, 190, 86, 100, 0, '#f6f4ee'), 1.5);
+  for (let i = 0; i < 26; i++) {
+    const x = 60 + ((i * 47) % 120), y = 150 + ((i * 31) % 110);
+    ell(g, x, y, 6, 3, 0.2, 'rgba(60,60,70,0.55)');
+  }
+  // wings folded at the sides
+  layer(g, () => {
+    ell(g, 48, 200, 26, 70, 0.15, '#ecebe4');
+    ell(g, 192, 200, 26, 70, -0.15, '#ecebe4');
+  });
+  // a lilac shawl with a knitted edge
+  layer(g, () => {
+    g.fillStyle = '#9a7bd0';
+    g.beginPath();
+    g.moveTo(48, 132); g.quadraticCurveTo(120, 112, 192, 132); g.lineTo(152, 196); g.lineTo(120, 176); g.lineTo(88, 196);
+    g.closePath(); g.fill();
+  });
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
+  for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(60 + i * 15, 128); g.lineTo(64 + i * 15, 142); g.stroke(); }
+  layer(g, () => circ(g, 120, 84, 70, '#f8f6f0'), 1.3);
+  for (const [x, y] of [[84, 46], [150, 40], [120, 30], [70, 70], [170, 66]]) ell(g, x, y, 5, 2.5, 0, 'rgba(60,60,70,0.5)');
+  // big round golden eyes and a little hooked beak
+  for (const ex of [92, 148]) {
+    circ(g, ex, 86, 22, '#f2c23a');
+    circ(g, ex, 88, 12, '#141a22');
+    circ(g, ex + 4, 83, 4, '#ffffff');
+  }
+  layer(g, () => poly(g, [112, 100, 128, 100, 120, 118], '#3a3632'), 0.5);
+  circ(g, 76, 110, 9, 'rgba(240,130,130,0.4)');
+  circ(g, 164, 110, 9, 'rgba(240,130,130,0.4)');
+  layer(g, () => {
+    for (const fx of [96, 144]) for (let t = -1; t <= 1; t++) ell(g, fx + t * 9, 286, 6, 10, 0, '#4a4440');
+  }, 0.6);
+  return c;
+}
+
+/** Mama Lemming: a round little ball of golden-brown fur with a dark stripe down her back. */
+export function lemming() {
+  const c = makeCanvas(180, 140);
+  const g = ctx2d(c);
+  layer(g, () => ell(g, 96, 88, 72, 46, 0, '#c8964e'), 1.3);
+  ell(g, 104, 60, 42, 14, -0.1, '#5a3e26');
+  ell(g, 90, 108, 48, 22, 0, '#f0e2c4');
+  layer(g, () => circ(g, 44, 82, 34, '#cf9f58'), 1.1);
+  circ(g, 40, 54, 10, '#b07c3e');
+  circ(g, 66, 52, 10, '#b07c3e');
+  circ(g, 30, 78, 6, '#141a22');
+  circ(g, 31, 76, 2, '#ffffff');
+  circ(g, 14, 88, 5, '#c9727a');
+  circ(g, 34, 96, 7, 'rgba(240,130,130,0.45)');
+  layer(g, () => { ell(g, 60, 132, 14, 7, 0, '#e8b98a'); ell(g, 130, 132, 14, 7, 0, '#e8b98a'); }, 0.5);
+  return c;
+}
+
+/** A tuft of cotton grass: soft white puffs on thin stalks. */
+export function cottonGrass() {
+  const c = makeCanvas(120, 150);
+  const g = ctx2d(c);
+  g.strokeStyle = '#6f7d4a'; g.lineWidth = 3; g.lineCap = 'round';
+  const tops: [number, number][] = [[40, 40], [64, 22], [88, 44], [56, 60]];
+  for (const [x, y] of tops) { g.beginPath(); g.moveTo(60, 146); g.quadraticCurveTo(60, 100, x, y); g.stroke(); }
+  for (const [x, y] of tops) {
+    layer(g, () => {
+      for (let i = 0; i < 7; i++) circ(g, x + Math.cos(i) * 9, y + Math.sin(i * 1.3) * 8, 9, '#ffffff');
+    }, 0.6);
+  }
+  return c;
+}
+
+/** The owl's star chart: a rolled-up sheet of midnight blue with gold stars and a ribbon. */
+export function starChart() {
+  const c = makeCanvas(180, 120);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#23395c';
+    g.fillRect(30, 26, 120, 70);
+    ell(g, 30, 61, 14, 35, 0, '#2c4670');
+    ell(g, 150, 61, 14, 35, 0, '#1c2f4e');
+  });
+  g.fillStyle = '#f2c23a';
+  for (const [x, y] of [[56, 44], [80, 60], [104, 40], [122, 70], [92, 82], [68, 76]]) circ(g, x, y, 3, '#f2c23a');
+  g.strokeStyle = 'rgba(242,194,58,0.6)'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(56, 44); g.lineTo(80, 60); g.lineTo(104, 40); g.moveTo(80, 60); g.lineTo(92, 82); g.stroke();
+  layer(g, () => { g.fillStyle = '#c8413b'; g.fillRect(84, 24, 12, 74); }, 0.5);
+  return c;
+}
+
+/** A lantern on a wooden post: dark until it's lit, then a warm glow behind the glass. */
+export function lampPost(lit: boolean) {
+  const c = makeCanvas(140, 320);
+  const g = ctx2d(c);
+  layer(g, () => { g.fillStyle = '#6b4a2e'; g.fillRect(62, 110, 16, 208); g.fillRect(40, 300, 60, 16); }, 1.2);
+  layer(g, () => {
+    poly(g, [40, 40, 100, 40, 92, 26, 48, 26], '#3a3430');
+    g.fillStyle = lit ? '#ffd98a' : '#4a5a74';
+    g.fillRect(44, 42, 52, 58);
+    g.fillStyle = '#3a3430';
+    g.fillRect(40, 100, 60, 10);
+    g.fillRect(68, 42, 4, 58);
+  });
+  if (lit) {
+    ell(g, 70, 74, 8, 13, 0, '#fff6d8');
+  } else {
+    g.fillStyle = 'rgba(255,255,255,0.25)';
+    g.fillRect(48, 46, 10, 30);
+  }
+  circ(g, 70, 20, 7, '#3a3430');
+  return c;
+}
+
+/**
+ * A plate of new lake ice with frost lace across it, a little bigger than a cell so neighbours
+ * overlap into one sheet. `outline` draws just a dashed lace edge, for the ring that freezes next.
+ */
+export function frostPlate(seed: number, outline = false) {
+  const r = mulberry(seed);
+  const S = 128, c = makeCanvas(S, S);
+  const g = ctx2d(c);
+  const pts: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + r() * 0.2, rad = 56 + r() * 8;
+    pts.push(S / 2 + Math.cos(a) * rad, S / 2 + Math.sin(a) * rad);
+  }
+  if (outline) {
+    g.strokeStyle = 'rgba(235,245,255,0.9)';
+    g.lineWidth = 4;
+    g.setLineDash([9, 8]);
+    g.beginPath();
+    g.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+    g.closePath();
+    g.stroke();
+    return c;
+  }
+  poly(g, pts, '#bcd6ee');
+  g.save();
+  g.clip();
+  // frost ferns: little branching feathers of white lace
+  g.strokeStyle = 'rgba(255,255,255,0.85)';
+  g.lineCap = 'round';
+  for (let k = 0; k < 5; k++) {
+    let x = 20 + r() * 88, y = 20 + r() * 88, a = r() * TAU;
+    g.lineWidth = 2;
+    for (let s = 0; s < 6; s++) {
+      const nx = x + Math.cos(a) * 9, ny = y + Math.sin(a) * 9;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+      for (const side of [-1, 1]) {
+        g.beginPath(); g.moveTo(nx, ny); g.lineTo(nx + Math.cos(a + side * 0.9) * 6, ny + Math.sin(a + side * 0.9) * 6); g.stroke();
+      }
+      x = nx; y = ny; a += (r() - 0.5) * 0.6;
+    }
+  }
+  for (let k = 0; k < 14; k++) circ(g, 14 + r() * 100, 14 + r() * 100, 1.5 + r() * 1.5, 'rgba(255,255,255,0.9)');
+  g.restore();
+  return c;
+}
+
+/** A curtain of northern lights: soft green rays fading up into pink, for the night sky. */
+export function aurora(seed: number) {
+  const r = mulberry(seed);
+  const W = 640, H = 300, c = makeCanvas(W, H);
+  const g = ctx2d(c);
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 120; i++) {
+    const x = (i / 120) * W + r() * 6, base = 200 + Math.sin(i * 0.11 + seed) * 40, top = 40 + r() * 60;
+    const grd = g.createLinearGradient(0, base, 0, top);
+    grd.addColorStop(0, 'rgba(120,255,180,0.0)');
+    grd.addColorStop(0.15, 'rgba(110,240,170,0.32)');
+    grd.addColorStop(0.6, 'rgba(90,200,190,0.18)');
+    grd.addColorStop(1, 'rgba(230,120,200,0)');
+    g.fillStyle = grd;
+    g.fillRect(x, top, 4 + r() * 5, base - top + 30);
+  }
+  return c;
+}

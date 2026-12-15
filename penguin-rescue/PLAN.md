@@ -3,7 +3,7 @@
 A living document. We add to it as we decide things, and keep a log of what was decided and why
 at the bottom. Nothing here is built yet unless it says so.
 
-**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two has Spring (Chapter Six), Summer (Chapter Seven) and Autumn (Chapter Eight). Next: First Frost. Star unlocks (outfits) are planned in 3.6, not built.
+**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two has Spring (Chapter Six), Summer (Chapter Seven), Autumn (Chapter Eight) and First Frost (Chapter Nine). Next: Winter. Star unlocks (outfits) are planned in 3.6, not built.
 
 ---
 
@@ -276,6 +276,23 @@ reuse an existing verb, and does it look like paper?
 - **Friends and side quests:** a lemming family to help dig out before the snow; an owl who
   names the aurora's colours and asks you to find a lost star chart.
 - **Theme moment:** everyone stops to watch the lights. A quiet scene with no puzzle.
+- *As built:* map in `levels.ts` (`frost`), frost rules in `rules.ts` (`frostRings`, `isFrozen`).
+  A lake between two shores. Every lake cell has a ring (its distance from land); every three
+  moves the frost reaches one more ring, and frozen cells slide like the glacier. The next ring is
+  shown as dashed lace. Only fresh moves count, not each square of a slide, so saves replay it and
+  undo winds it back (the turn and the lit lanterns are in the undo snapshot). The channel to the
+  sea (`)`) stays open within two cells of a lit lantern post; lighting one costs no move, and it
+  won't thaw the ice you're standing on. The boat twist became Grimfin: he took a shortcut up the
+  river to watch the lights, and the frost closed the channel behind him. Light all three posts and
+  he swims free, says sorry (he gave everyone a fright), and carries you over the channel if you're
+  on the far bank. Then the owl's hill (`X`) plays the quiet scene: the friends gather, the aurora
+  brightens, the owl names the colours (and the stars, if you found her chart), and a pause with
+  nothing to do but look. The hero carries a small lantern for light; it has no cover button here,
+  and night stars show without it. Side quests: the owl's star chart (on the island in the middle)
+  and three tufts of cotton grass for Mama Lemming's winter nest (the plan's "dig out" became
+  lining the nest, which fits sliding better). A map checker (BFS over position and frost turn)
+  found everything reachable and no trap states. Five stars. Owl, lemming, lantern posts, frost
+  plates and aurora are flat cutouts for now.
 
 #### Chapter Ten · Winter · The Blizzard Homecoming
 - **Look and weather:** heavy snow, a whiteout, then a clear starry sky for the finale.
@@ -376,3 +393,4 @@ Paper stars will unlock outfits as well as stickers. The idea, to settle before 
 | 2026-12-15 | Book One look pass: painted ice blocks, snow hills as two pop-up cut-paper drifts (spring keeps them as last snow), cooler winter daylight | The plain cubes and folded cards read as placeholders next to Book Two |
 | 2026-12-15 | Book Two's end card no longer says the next page is "still being drawn": "Until the next page" | A gift should feel finished |
 | 2026-12-15 | Autumn: the wind turns like a clock, gusts carry you over gullies, the lost gosling rides in your hood | Clock order makes gusts readable without a big forecast UI; carrying Fluff avoids a follower that the wind would also have to push |
+| 2026-12-15 | First Frost: the lake freezes ring by ring, lit lantern posts keep the channel open, and Grimfin is the one stuck in the ice | Keeps Grimfin's trouble-then-forgiveness thread; the boat twist would have needed the sailing mode in a night level |

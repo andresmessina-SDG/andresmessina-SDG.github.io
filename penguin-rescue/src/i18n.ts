@@ -99,6 +99,8 @@ const T: Record<string, [string, string]> = {
   whelk: ['whelk shell', 'раковина'],
   kite: ['kite', 'змей'],
   lingon: ['lingonberries', 'брусника'],
+  tuft: ['cotton grass', 'пушица'],
+  chart: ['star chart', 'звёздная карта'],
   shells: ['shells', 'ракушки'],
   berries: ['berries', 'ягоды'],
   present: ['present', 'подарок'],

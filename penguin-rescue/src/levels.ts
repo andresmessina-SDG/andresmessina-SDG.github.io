@@ -33,12 +33,16 @@
 //   y  the windsock    a  Pip's kite             R  a sprig of lingonberries
 //   N  Fluff the gosling, lost on a ledge         V  Mama Goose      &  a goose of the flock
 //   j  the ptarmigan
+// Book Two, first frost (chapter nine), at night. The lake freezes ring by ring (see `frost`):
+//   $  lake water: freezes into slick ice     )  the channel: freezes too, unless a lit lantern is near
+//   !  a lantern post (light it)              @  the snowy owl    ]  Mama Lemming
+//   {  a tuft of cotton grass                 [  the owl's star chart    X  the owl's hill
 import type { Cell, Lane } from './rules';
 
 export type { Cell };
 
-export type ChapterId = 'shore' | 'glacier' | 'cove' | 'fog' | 'party' | 'spring' | 'summer' | 'autumn';
-export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
+export type ChapterId = 'shore' | 'glacier' | 'cove' | 'fog' | 'party' | 'spring' | 'summer' | 'autumn' | 'frost';
+export type Season = 'winter' | 'spring' | 'summer' | 'autumn' | 'frost';
 
 export interface LevelDef {
   id: ChapterId;
@@ -74,6 +78,8 @@ export interface LevelDef {
   tide?: { start: number; cove: Cell; ride: Cell };
   /** Autumn: which way the first gust blows (an index into WIND), and where Grimfin waits in the sea. */
   wind?: { start: number; grim: Cell; farewell: Cell };
+  /** First frost: the hole Grimfin keeps open by paddling round and round (it never freezes). */
+  frost?: { grim: Cell };
 }
 
 const ALL: LevelDef[] = [
@@ -302,6 +308,33 @@ const ALL: LevelDef[] = [
       '~~~~~~~~~~~~~~~~~~~~~~~~',
     ],
     wind: { start: 0, grim: [3, 12], farewell: [23, 11] },
+  },
+  {
+    id: 'frost',
+    book: 2,
+    season: 'frost',
+    title: 'Chapter Nine · First Frost · Northern Lights',
+    titleRu: 'Глава девятая · Первые заморозки · Северное сияние',
+    night: true,
+    mode: 'walk',
+    water: '~$)',
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~*..Y.$$$$$$$$#..*...Y.~',
+      '~t....$$$$$$$$.....^@..~',
+      '~..^..$${$$$$$.Y.....X.~',
+      '~.....$$$$$#$$...#.....~',
+      '~.A..Y$$$$$$$$....Y....~',
+      '~.....$$$*[$$$..!.....!~',
+      '~.P...$$$$$$$$)))))))))~',
+      '~...B.$$#$$$$$.....!...~',
+      '~Y....$$$$$$$$..Y......~',
+      '~.]...$$$${$$$....#..{.~',
+      '~..^..$$$$$$$$...*.....~',
+      '~.....$$$*$$$$#.....Y..~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    frost: { grim: [14, 7] },
   },
 ];
 
