@@ -476,8 +476,20 @@ export class UI {
     el.hidden = turn === null;
     if (turn === null) return;
     const img = el.querySelector('img')!;
-    if (art && !img.getAttribute('src')) img.src = art;
+    if (art && img.getAttribute('src') !== art) img.src = art;
     img.style.transform = `rotate(${-turn * 45}deg)`;
+    el.querySelector('span')!.textContent = label;
+  }
+
+  /** Autumn's windsock card: the sock turned to point downwind, and the countdown to the next gust. */
+  setWind(deg: number | null, art?: string, label = '') {
+    const el = $('tide');
+    el.classList.toggle('wind', deg !== null);
+    el.hidden = deg === null;
+    if (deg === null) return;
+    const img = el.querySelector('img')!;
+    if (art && img.getAttribute('src') !== art) img.src = art;
+    img.style.transform = `rotate(${deg}deg)`;
     el.querySelector('span')!.textContent = label;
   }
 

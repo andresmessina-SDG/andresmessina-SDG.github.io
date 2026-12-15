@@ -158,3 +158,25 @@ export const tideLevel = (turn: number) => ({ low: 0, rising: 1, high: 2, fallin
 /** What a tidal map cell is underneath: a sandbar (dry unless high) or the seabed (dry only at low). */
 export const TIDAL: Record<string, 'bar' | 'bed'> = { w: 'bar', l: 'bar', d: 'bar', u: 'bed', i: 'bed', p: 'bed', O: 'bed' };
 
+
+/**
+ * Autumn's wind: a gust every few moves, turning round like a clock hand: → ↓ ← ↑ (east, toward
+ * the viewer, west, away). A gust pushes you one cell downwind, or carries you right over a gully.
+ */
+export const WIND: Cell[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+export const GUST_EVERY = 3;
+/** A gully: too steep to walk into, but a gust carries you over up to three cells of it. */
+export const GAP = "'";
+/** What keeps the wind off you when it stands just upwind: rocks, trees, hills, the windsock and friends. */
+export const SHELTER = '#Y^yABtNVj&';
+
+/**
+ * Where a gust blowing `d` takes someone standing at `c`: one cell downwind, or across a gully to
+ * the far side. Null when they're sheltered or there's nowhere to land, so they stay put.
+ */
+export function gustTo(c: Cell, d: Cell, ch: (c: Cell) => string, walkable: (c: Cell) => boolean): Cell | null {
+  if (SHELTER.includes(ch([c[0] - d[0], c[1] - d[1]]))) return null;
+  let n: Cell = [c[0] + d[0], c[1] + d[1]];
+  for (let gaps = 0; ch(n) === GAP && gaps < 3; gaps++) n = [n[0] + d[0], n[1] + d[1]];
+  return walkable(n) ? n : null;
+}

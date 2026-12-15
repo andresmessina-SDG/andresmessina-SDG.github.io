@@ -97,6 +97,8 @@ const T: Record<string, [string, string]> = {
   eggs: ['eggs', 'яйца'],
   bucket: ['bucket', 'ведёрко'],
   whelk: ['whelk shell', 'раковина'],
+  kite: ['kite', 'змей'],
+  lingon: ['lingonberries', 'брусника'],
   shells: ['shells', 'ракушки'],
   berries: ['berries', 'ягоды'],
   present: ['present', 'подарок'],

@@ -3,7 +3,7 @@
 A living document. We add to it as we decide things, and keep a log of what was decided and why
 at the bottom. Nothing here is built yet unless it says so.
 
-**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two has Spring (Chapter Six) and Summer (Chapter Seven). Next: Autumn. Star unlocks (outfits) are planned in 3.6, not built.
+**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two has Spring (Chapter Six), Summer (Chapter Seven) and Autumn (Chapter Eight). Next: First Frost. Star unlocks (outfits) are planned in 3.6, not built.
 
 ---
 
@@ -246,6 +246,21 @@ reuse an existing verb, and does it look like paper?
 - **Theme moment:** saying goodbye to the geese as they fly south.
 - **Risk:** being pushed is the most surprising mechanic. The countdown has to be very clear,
   and Gentle mode makes gusts weaker (half as often, or only pushing objects).
+- *As built:* map in `levels.ts` (`autumn`), wind rules in `rules.ts` (`WIND`, `gustTo`). A gust every
+  three moves, turning round like a clock hand (→ ↓ ← ↑), counted inside the move so saves replay
+  it and undo winds it back. A gust pushes you one cell, or carries you over up to three cells of
+  gully; a rock, tree, hill, the windsock or a friend just upwind shelters you. Teal leaves on the
+  ground mark the cells sheltered from the next gust, and an orange square shows where it will take
+  you if you wait. Gentle mode: gusts only move you when you wait on purpose. A nudge while walking
+  carries on to where you were going; a ride over a gully stops you. The HUD card reuses the tide
+  wheel's corner, with dots counting down. Story: Grimfin's farewell spout frightened Fluff the
+  gosling onto a ledge in the big gully; ride → onto it, she climbs into your hood, ride ↓ to the
+  headland, and the geese fly south (goodbyes theme). Side quests: Pip's kite on the rock in the
+  little gully (you can only be blown back, which is the point), and the ptarmigan's three sprigs
+  of lingonberries (jam for the winter festival). Not built: pushing blocks or the boat with the
+  wind. Characters are flat cutouts for now (goose, gosling, ptarmigan). A map checker
+  (BFS over position and wind state) found every star and quest reachable and no trap states.
+  Five stars.
 
 #### Chapter Nine · First Frost · Northern Lights
 - **Look and weather:** night with the aurora rippling across the sky in coloured tissue,
@@ -360,3 +375,4 @@ Paper stars will unlock outfits as well as stickers. The idea, to settle before 
 | 2026-12-15 | New covers: cloth, gold foil and an arched cut-paper picture of the friends (the baked figures), with seasonal corner marks on Book Two; Book Two's cloth is teal; the title card sits beside the closed book | Asked for beauty, coziness and cuteness on the covers; teal, celeste and ice blue are her colours |
 | 2026-12-15 | Book One look pass: painted ice blocks, snow hills as two pop-up cut-paper drifts (spring keeps them as last snow), cooler winter daylight | The plain cubes and folded cards read as placeholders next to Book Two |
 | 2026-12-15 | Book Two's end card no longer says the next page is "still being drawn": "Until the next page" | A gift should feel finished |
+| 2026-12-15 | Autumn: the wind turns like a clock, gusts carry you over gullies, the lost gosling rides in your hood | Clock order makes gusts readable without a big forecast UI; carrying Fluff avoids a follower that the wind would also have to push |

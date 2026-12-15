@@ -28,12 +28,17 @@
 //   d  a paper star on a sandbar                 p  a paper star on the seabed
 //   O  the big whelk shell, in a tide pool       J  the bucket, on Seal Rock
 //   C  the sandcastle  x  the hermit crab        D  a jetty (always dry)
+// Book Two, autumn (chapter eight). A gust blows every few moves (see `wind` and WIND in rules.ts):
+//   '  a gully: you can't walk into it, but a gust carries you over   -  a log bridge
+//   y  the windsock    a  Pip's kite             R  a sprig of lingonberries
+//   N  Fluff the gosling, lost on a ledge         V  Mama Goose      &  a goose of the flock
+//   j  the ptarmigan
 import type { Cell, Lane } from './rules';
 
 export type { Cell };
 
-export type ChapterId = 'shore' | 'glacier' | 'cove' | 'fog' | 'party' | 'spring' | 'summer';
-export type Season = 'winter' | 'spring' | 'summer';
+export type ChapterId = 'shore' | 'glacier' | 'cove' | 'fog' | 'party' | 'spring' | 'summer' | 'autumn';
+export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 
 export interface LevelDef {
   id: ChapterId;
@@ -67,6 +72,8 @@ export interface LevelDef {
    * Grimfin starts in the `cove` by the sandcastle, then waits at `ride` between the two jetties.
    */
   tide?: { start: number; cove: Cell; ride: Cell };
+  /** Autumn: which way the first gust blows (an index into WIND), and where Grimfin waits in the sea. */
+  wind?: { start: number; grim: Cell; farewell: Cell };
 }
 
 const ALL: LevelDef[] = [
@@ -268,6 +275,33 @@ const ALL: LevelDef[] = [
       '~~~~~~~~~~~~~~~~~~~~~~~~',
     ],
     tide: { start: 7, cove: [8, 5], ride: [17, 6] },
+  },
+  {
+    id: 'autumn',
+    book: 2,
+    season: 'autumn',
+    title: 'Chapter Eight · Autumn · The Blustery Bluffs',
+    titleRu: 'Глава восьмая · Осень · Ветреные утёсы',
+    night: false,
+    mode: 'walk',
+    water: "~'",
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+      "~*.^Y.#'''.R.*Y''''''''~",
+      "~..Y...'''....#''''''''~",
+      "~..A...'a'.^...''''''''~",
+      "~Y....#'''..Y..''''''''~",
+      "~.^..y.'''.#...'*#'''''~",
+      "~.P....'''.....'.N'''''~",
+      "~...B..'''..Y..'..'''''~",
+      "~t.#...---...#.''''''''~",
+      "~.Y..#.'''.R...''''''''~",
+      "~..^R..'''..Y..'..Y..V&~",
+      "~~~....'*'...#.'......&~",
+      "~~~~...'''.....'.j..&.*~",
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    wind: { start: 0, grim: [3, 12], farewell: [23, 11] },
   },
 ];
 

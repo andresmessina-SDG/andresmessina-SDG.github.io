@@ -354,7 +354,8 @@ export function fish() {
   return c;
 }
 
-export function rock(seed: number) {
+/** A rock with a cap of snow (or, in autumn, of moss). */
+export function rock(seed: number, cap = '#f5f7fa') {
   const r = mulberry(seed);
   const c = makeCanvas(210, 170);
   const g = ctx2d(c);
@@ -372,7 +373,7 @@ export function rock(seed: number) {
   }
   layer(g, () => {
     const top = pts.slice(6, 14);
-    poly(g, [...top, top[top.length - 2], top[top.length - 1] + 16, top[0], top[1] + 20], '#f5f7fa');
+    poly(g, [...top, top[top.length - 2], top[top.length - 1] + 16, top[0], top[1] + 20], cap);
   });
   return c;
 }
@@ -1908,3 +1909,289 @@ export function tideWheel(phases: readonly string[]) {
   return c;
 }
 
+
+// ---------------------------------------------------------------- autumn
+
+/** A birch in autumn: a white trunk with dark marks and a crown of gold tissue-paper clumps. */
+export function birch(seed: number) {
+  const r = mulberry(seed);
+  const c = makeCanvas(220, 320);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#f3efe6';
+    g.beginPath();
+    g.moveTo(98, 318); g.lineTo(104, 120); g.lineTo(116, 120); g.lineTo(124, 318);
+    g.closePath(); g.fill();
+    g.strokeStyle = '#f3efe6'; g.lineWidth = 6; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(108, 190); g.lineTo(70, 140); g.moveTo(112, 170); g.lineTo(150, 128); g.stroke();
+  }, 1.2);
+  for (let i = 0; i < 9; i++) {
+    const y = 140 + i * 19 + r() * 8;
+    g.fillStyle = '#3a3430';
+    g.fillRect(100 + r() * 10, y, 6 + r() * 10, 2.5);
+  }
+  const golds = ['#f2b441', '#e8962e', '#f6c95c', '#d9772a'];
+  const clumps: [number, number, number][] = [[110, 70, 58], [62, 108, 42], [158, 104, 44], [86, 52, 36], [138, 48, 38], [110, 118, 40]];
+  clumps.sort(() => r() - 0.5);
+  for (const [x, y, rad] of clumps) {
+    layer(g, () => {
+      const col = golds[Math.floor(r() * golds.length)];
+      g.fillStyle = col;
+      g.beginPath();
+      for (let j = 0; j < 14; j++) {
+        const a = (j / 14) * TAU, rr = rad * (0.82 + r() * 0.22);
+        const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.86;
+        if (j) g.lineTo(px, py); else g.moveTo(px, py);
+      }
+      g.closePath(); g.fill();
+      // tissue: a lighter sheet showing through on top
+      g.fillStyle = 'rgba(255,240,190,0.28)';
+      g.beginPath(); g.ellipse(x - rad * 0.25, y - rad * 0.3, rad * 0.45, rad * 0.3, -0.4, 0, TAU); g.fill();
+    }, 1.2);
+  }
+  return c;
+}
+
+/** A single paper leaf, pointing up. `vein` draws its midrib; white leaves are tinted later. */
+export function leaf(color = '#ffffff', vein = true) {
+  const c = makeCanvas(64, 64);
+  const g = ctx2d(c);
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(32, 4);
+  g.bezierCurveTo(54, 18, 54, 44, 32, 58);
+  g.bezierCurveTo(10, 44, 10, 18, 32, 4);
+  g.fill();
+  if (vein) {
+    g.strokeStyle = 'rgba(90,40,10,0.35)';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(32, 10); g.lineTo(32, 62); g.stroke();
+  }
+  return c;
+}
+
+/** The windsock: a striped paper cone on a post, blowing to the right. */
+export function windsock() {
+  const c = makeCanvas(260, 300);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#7a5a3a';
+    g.fillRect(36, 40, 12, 258);
+    circ(g, 42, 38, 10, '#c8413b');
+  }, 1.2);
+  // the sock tapers from the ring at the post to its open tail
+  const stripes = ['#e8742e', '#fbf3e4', '#e8742e', '#fbf3e4', '#e8742e'];
+  stripes.forEach((col, i) => {
+    const x0 = 48 + i * 40, x1 = x0 + 40, h0 = 42 - i * 6, h1 = 42 - (i + 1) * 6, y = 70 + i * 6, y1 = 70 + (i + 1) * 6;
+    layer(g, () => poly(g, [x0, y - h0, x1, y1 - h1, x1, y1 + h1, x0, y + h0], col), 0.8);
+  });
+  g.strokeStyle = 'rgba(90,50,20,0.5)'; g.lineWidth = 3;
+  g.beginPath(); g.ellipse(50, 70, 6, 42, 0, 0, TAU); g.stroke();
+  return c;
+}
+
+/** The HUD windsock card: a paper disc with the sock blowing right, turned to point downwind. */
+export function windCard() {
+  const S = 220, c = makeCanvas(S, S);
+  const g = ctx2d(c);
+  layer(g, () => circ(g, S / 2, S / 2, S / 2 - 8, '#fbf3e4'), 1.2);
+  g.strokeStyle = '#7a5f3e'; g.lineWidth = 5;
+  g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 8, 0, TAU); g.stroke();
+  // little leaves round the rim
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    g.save();
+    g.translate(S / 2 + Math.cos(a) * 88, S / 2 + Math.sin(a) * 88);
+    g.rotate(a + Math.PI / 2);
+    g.drawImage(leaf(['#e8962e', '#c8413b', '#f2b441', '#9a7b3a'][i % 4], false), -9, -9, 18, 18);
+    g.restore();
+  }
+  const stripes = ['#e8742e', '#fbf3e4', '#e8742e', '#fbf3e4', '#e8742e'];
+  stripes.forEach((col, i) => {
+    const x0 = 62 + i * 24, x1 = x0 + 24, h0 = 26 - i * 4, h1 = 26 - (i + 1) * 4;
+    poly(g, [x0, S / 2 - h0, x1, S / 2 - h1, x1, S / 2 + h1, x0, S / 2 + h0], col);
+  });
+  g.strokeStyle = '#7a5f3e'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(62, S / 2 - 26); g.lineTo(182, S / 2 - 6); g.lineTo(182, S / 2 + 6); g.lineTo(62, S / 2 + 26); g.closePath(); g.stroke();
+  layer(g, () => circ(g, 56, S / 2, 12, '#c8413b'));
+  return c;
+}
+
+/** Mama Goose: a barnacle goose with a white face, packed for the long flight in a teal knitted scarf. */
+export function goose() {
+  const c = makeCanvas(260, 300);
+  const g = ctx2d(c);
+  // tail and body: soft grey with darker scalloped bars
+  layer(g, () => {
+    g.fillStyle = '#9aa1a8';
+    g.beginPath();
+    g.moveTo(60, 230);
+    g.bezierCurveTo(40, 180, 90, 150, 150, 156);
+    g.bezierCurveTo(220, 162, 250, 200, 236, 236);
+    g.bezierCurveTo(214, 270, 90, 276, 60, 230);
+    g.fill();
+  }, 1.5);
+  g.strokeStyle = 'rgba(40,45,55,0.35)'; g.lineWidth = 3;
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 5; i++) {
+    g.beginPath(); g.arc(110 + i * 24 + row * 6, 186 + row * 18, 11, 0.15, Math.PI - 0.15); g.stroke();
+  }
+  ell(g, 140, 252, 62, 18, 0, '#f4f1ea');
+  // the neck, black
+  layer(g, () => {
+    g.fillStyle = '#26282c';
+    g.beginPath();
+    g.moveTo(70, 196); g.bezierCurveTo(60, 150, 70, 110, 84, 84);
+    g.lineTo(112, 90); g.bezierCurveTo(100, 120, 100, 160, 108, 190);
+    g.closePath(); g.fill();
+  }, 1.2);
+  // a teal knitted scarf with a fringe
+  layer(g, () => {
+    g.fillStyle = '#2f8f83';
+    g.beginPath(); g.ellipse(90, 160, 30, 13, -0.1, 0, TAU); g.fill();
+    poly(g, [104, 164, 126, 204, 110, 208, 92, 170], '#2a7e74');
+  });
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
+  for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(66 + i * 9, 152); g.lineTo(70 + i * 9, 168); g.stroke(); }
+  g.strokeStyle = '#2a7e74'; g.lineWidth = 2.5;
+  for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(110 + i * 5, 207); g.lineTo(112 + i * 5, 218); g.stroke(); }
+  // head: black with a white face
+  layer(g, () => ell(g, 92, 70, 36, 32, 0, '#26282c'), 1.3);
+  ell(g, 84, 74, 26, 22, 0, '#f6f3ec');
+  layer(g, () => poly(g, [60, 72, 36, 80, 60, 86], '#26282c'), 0.6);
+  circ(g, 78, 66, 6.5, '#141a22');
+  circ(g, 80, 63, 2.2, '#ffffff');
+  circ(g, 82, 86, 7, 'rgba(240,130,130,0.45)');
+  // feet
+  layer(g, () => {
+    poly(g, [118, 270, 104, 296, 134, 296], '#3a3632');
+    poly(g, [168, 270, 156, 296, 186, 296], '#3a3632');
+  });
+  return c;
+}
+
+/** Fluff, the littlest gosling: a round ball of yellow-grey down with a tuft on top. */
+export function gosling() {
+  const c = makeCanvas(170, 170);
+  const g = ctx2d(c);
+  layer(g, () => ell(g, 92, 112, 58, 48, 0, '#e9d58a'), 1.3);
+  // downy edge
+  g.fillStyle = '#e9d58a';
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * TAU;
+    circ(g, 92 + Math.cos(a) * 56, 112 + Math.sin(a) * 46, 7, '#e9d58a');
+  }
+  ell(g, 112, 120, 30, 22, 0.3, 'rgba(160,150,120,0.35)');
+  layer(g, () => circ(g, 62, 66, 36, '#f0de98'), 1.2);
+  poly(g, [58, 30, 64, 14, 70, 32], '#e0c870');
+  poly(g, [66, 32, 80, 18, 76, 36], '#e0c870');
+  layer(g, () => poly(g, [30, 66, 10, 74, 32, 80], '#3a3632'), 0.5);
+  circ(g, 52, 60, 7, '#141a22');
+  circ(g, 54, 57, 2.6, '#ffffff');
+  circ(g, 48, 80, 7, 'rgba(240,130,130,0.5)');
+  return c;
+}
+
+/** The ptarmigan, halfway into her white winter coat: brown speckled back, white wings, a red brow. */
+export function ptarmigan() {
+  const c = makeCanvas(220, 200);
+  const g = ctx2d(c);
+  layer(g, () => ell(g, 120, 124, 86, 60, 0, '#a8875e'), 1.5);
+  for (let i = 0; i < 40; i++) {
+    const a = (i * 2.4) % TAU, rr = 20 + ((i * 37) % 50);
+    circ(g, 130 + Math.cos(a) * rr, 108 + Math.sin(a) * rr * 0.5, 3, 'rgba(70,50,30,0.45)');
+  }
+  layer(g, () => ell(g, 140, 148, 62, 34, 0.1, '#f4f1ea'), 1.1);
+  layer(g, () => ell(g, 112, 168, 74, 24, 0, '#f6f3ee'));
+  layer(g, () => circ(g, 58, 82, 38, '#a8875e'), 1.3);
+  for (let i = 0; i < 10; i++) circ(g, 48 + (i * 13) % 40, 64 + (i * 7) % 30, 2.6, 'rgba(70,50,30,0.45)');
+  ell(g, 50, 60, 14, 6, -0.2, '#d8443c');
+  layer(g, () => poly(g, [24, 84, 8, 92, 26, 96], '#3a3632'), 0.5);
+  circ(g, 44, 76, 6, '#141a22');
+  circ(g, 46, 73, 2.2, '#ffffff');
+  circ(g, 46, 96, 7, 'rgba(240,130,130,0.45)');
+  // fluffy white feet, like little slippers
+  layer(g, () => {
+    ell(g, 96, 190, 18, 9, 0, '#ffffff');
+    ell(g, 140, 190, 18, 9, 0, '#ffffff');
+  });
+  return c;
+}
+
+/** Pip's paper kite: a teal and coral diamond with a tail of little bows. */
+export function kite() {
+  const c = makeCanvas(160, 240);
+  const g = ctx2d(c);
+  layer(g, () => {
+    poly(g, [80, 8, 140, 80, 80, 150, 20, 80], '#2f8f83');
+    poly(g, [80, 8, 140, 80, 80, 80], '#e58fb0');
+    poly(g, [80, 80, 20, 80, 80, 150], '#e58fb0');
+  }, 1.2);
+  g.strokeStyle = 'rgba(70,50,30,0.5)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(80, 8); g.lineTo(80, 150); g.moveTo(20, 80); g.lineTo(140, 80); g.stroke();
+  g.strokeStyle = '#7a5a3a'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(80, 150); g.bezierCurveTo(100, 180, 60, 200, 84, 236); g.stroke();
+  for (const [x, y, col] of [[88, 172, '#f2b441'], [72, 198, '#c8413b'], [84, 224, '#f2b441']] as const) {
+    poly(g, [x - 12, y - 7, x, y, x - 12, y + 7], col);
+    poly(g, [x + 12, y - 7, x, y, x + 12, y + 7], col);
+  }
+  circ(g, 64, 60, 5, '#141a22');
+  circ(g, 96, 60, 5, '#141a22');
+  g.strokeStyle = '#141a22'; g.lineWidth = 2.5;
+  g.beginPath(); g.arc(80, 72, 9, 0.2, Math.PI - 0.2); g.stroke();
+  return c;
+}
+
+/** A sprig of lingonberries: glossy little leaves and a cluster of red berries. */
+export function lingonberry() {
+  const c = makeCanvas(140, 140);
+  const g = ctx2d(c);
+  g.strokeStyle = '#6b4a2e'; g.lineWidth = 4; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(70, 132); g.quadraticCurveTo(66, 80, 78, 30); g.stroke();
+  for (const [x, y, a] of [[60, 104, -0.9], [84, 88, 0.9], [62, 66, -0.8], [86, 48, 0.8], [74, 30, 0]] as const) {
+    layer(g, () => ell(g, x, y, 15, 8, a, '#3f7a4a'), 0.6);
+  }
+  for (const [x, y] of [[52, 84], [66, 92], [58, 100], [80, 70], [92, 76], [86, 62]] as const) {
+    layer(g, () => circ(g, x, y, 10, '#d23a3a'), 0.7);
+    circ(g, x - 3, y - 3, 3, 'rgba(255,255,255,0.6)');
+  }
+  return c;
+}
+
+/** A little red-capped mushroom with white spots, the kind in fairy tales. */
+export function mushroom(seed: number) {
+  const r = mulberry(seed);
+  const c = makeCanvas(120, 130);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#f4efe2';
+    g.beginPath();
+    g.moveTo(48, 126); g.quadraticCurveTo(44, 90, 52, 62); g.lineTo(70, 62); g.quadraticCurveTo(78, 90, 74, 126);
+    g.closePath(); g.fill();
+  });
+  layer(g, () => {
+    g.fillStyle = '#d23a3a';
+    g.beginPath();
+    g.moveTo(10, 70); g.bezierCurveTo(14, 14, 106, 14, 110, 70); g.closePath(); g.fill();
+  }, 1.2);
+  for (let i = 0; i < 6; i++) circ(g, 26 + r() * 68, 34 + r() * 30, 4 + r() * 4, '#fbf6ea');
+  return c;
+}
+
+/** A heap of fallen leaves, gold and red. */
+export function leafPile(seed: number) {
+  const r = mulberry(seed);
+  const c = makeCanvas(180, 100);
+  const g = ctx2d(c);
+  const cols = ['#d9772a', '#c8413b', '#f2b441', '#e8962e', '#a8482a'];
+  layer(g, () => ell(g, 90, 78, 80, 22, 0, '#b9692c'));
+  for (let i = 0; i < 34; i++) {
+    const a = r() * Math.PI, rad = r();
+    const x = 90 + Math.cos(a) * 74 * rad, y = 80 - Math.sin(a) * 58 * rad;
+    g.save();
+    g.translate(x, y);
+    g.rotate(r() * TAU);
+    g.drawImage(leaf(cols[Math.floor(r() * cols.length)], true), -14, -14, 28, 28);
+    g.restore();
+  }
+  return c;
+}

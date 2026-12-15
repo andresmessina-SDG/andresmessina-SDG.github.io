@@ -73,11 +73,12 @@ const NIGHT = { hemiSky: new THREE.Color(0x5a70b0), hemiGround: new THREE.Color(
 let night = 0;
 /** Daylight follows the season: summer's midnight sun is low, warm and golden. */
 function setSeasonLight(season: string) {
-  const summer = season === 'summer', winter = season === 'winter';
-  // winter keeps the warm lamp but lets the snow stay a cool ice-blue white
-  DAY.lampColor.set(summer ? 0xffb874 : winter ? 0xffdcb6 : 0xffc98a);
-  DAY.lampPos.set(summer ? -17 : -11, summer ? 21 : 28, summer ? 13 : 15);
-  DAY.hemiSky.set(summer ? 0xfff0dc : winter ? 0xd6e6ff : 0xe7eeff);
+  const summer = season === 'summer', winter = season === 'winter', autumn = season === 'autumn';
+  // winter keeps the warm lamp but lets the snow stay a cool ice-blue white; autumn is a mellow
+  // afternoon gold under a clear, cool sky
+  DAY.lampColor.set(summer ? 0xffb874 : winter ? 0xffdcb6 : autumn ? 0xffc88e : 0xffc98a);
+  DAY.lampPos.set(summer ? -17 : -11, summer ? 21 : autumn ? 25 : 28, summer ? 13 : 15);
+  DAY.hemiSky.set(summer ? 0xfff0dc : winter ? 0xd6e6ff : autumn ? 0xdfe6f4 : 0xe7eeff);
   DAY.hemi = winter ? 0.62 : 0.55;
   setNight(night);
 }
@@ -228,6 +229,7 @@ undoBtn.addEventListener('click', (e) => e.detail === 0 && game.undo()); // keyb
 lanternBtn.addEventListener('click', () => game.toggleLantern());
 waitBtn.addEventListener('click', () => game.waitTurn());
 fishBtn.addEventListener('click', () => game.useFish());
+game.onGust = (d) => snow.gust(d[0], d[1]);
 game.onLantern = (covered) => {
   lanternBtn.hidden = false;
   lanternBtn.classList.toggle('off', covered);
@@ -238,7 +240,7 @@ let shownTurnBtns = '';
 function syncActions() {
   const L = game.level;
   const turns = !!(L?.def.orca && L.ready);
-  const waits = turns || !!(L?.def.tide && L.ready);
+  const waits = turns || !!((L?.def.tide || L?.def.wind) && L.ready);
   const state = `${turns}${waits}${game.fish}${game.undoable}${game.canUndo}`;
   if (state === shownTurnBtns) return;
   shownTurnBtns = state;
@@ -650,6 +652,7 @@ async function run() {
     }
     const season = LEVELS[i].season;
     snow.setRain(season === 'spring');
+    snow.setLeaves(season === 'autumn');
     snow.points.visible = season !== 'summer';
     sound.setRain(season === 'spring');
     sound.setWaves(season === 'summer');

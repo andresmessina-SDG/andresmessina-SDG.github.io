@@ -288,6 +288,36 @@ export class Sound {
     this.waving = on;
     if (this.ctx) this.water.gain.setTargetAtTime(on ? 0.1 : 0, this.ctx.currentTime, 1.5);
   }
+  /** An autumn gust: a rising, falling whoosh of air with leaves skittering in it. */
+  gust() {
+    const t = this.now;
+    if (t < 0) return;
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(260, t);
+    f.frequency.exponentialRampToValueAtTime(1300, t + 0.45);
+    f.frequency.exponentialRampToValueAtTime(380, t + 1.1);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.55, t + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    src.connect(f).connect(g).connect(this.sfx);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + 1.25);
+    this.rustle(0.7);
+  }
+
+  /** A goose's honk, twice. */
+  honk() {
+    const t = this.now;
+    if (t < 0) return;
+    for (const dt of [0, 0.2]) this.tone(t + dt, 'square', 330, 280, 0.035, 0.14);
+  }
+
   /** Spring rain: a soft hiss that comes and goes. */
   setRain(on: boolean) {
     this.raining = on;
