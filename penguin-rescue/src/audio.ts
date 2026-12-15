@@ -93,7 +93,10 @@ export class Sound {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+    if (this.ctx) {
+      if (!m && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+    }
   }
 
   setNight(night: boolean) {
@@ -107,6 +110,8 @@ export class Sound {
 
   private schedule() {
     const ctx = this.ctx!;
+    if (ctx.state !== 'running') return;
+    if (this.nextT < ctx.currentTime - 0.1) this.nextT = ctx.currentTime + 0.05;
     while (this.nextT < ctx.currentTime + 0.25) {
       const s = this.score;
       const i = this.stepI % s.mel.length;

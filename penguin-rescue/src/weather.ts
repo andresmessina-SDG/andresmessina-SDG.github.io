@@ -141,6 +141,7 @@ export class Snow {
   }
 
   update(dt: number, t: number, center: THREE.Vector3) {
+    if (!this.points.visible) return;
     const { x: bx, y: by, z: bz } = this.box;
     // showers come and go
     if (this.rain) this.mat.opacity = 0.6 * Math.min(1, Math.max(0.15, 0.6 + Math.sin(t * 0.21) * 0.7));

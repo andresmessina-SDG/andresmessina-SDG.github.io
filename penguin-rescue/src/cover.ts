@@ -268,9 +268,17 @@ function hill(g: G, seed: number, top: number, amp: number, color: string, waves
   g.drawImage(sheet, PX - 20, PY - 20);
 }
 
+function fallbackFigure(name: string) {
+  if (name === 'hero') return A.hero();
+  if (name === 'pip') return A.penguin({ scarf: '#c8413b', tuft: true });
+  if (name === 'pebble') return A.penguin({ scarf: '#2f8f83', bow: '#e58fb0' });
+  if (name === 'tuck') return A.penguin({ scarf: '#e2b13c', beanie: '#3f6fb0' });
+  return undefined;
+}
+
 /** A figure standing on the snow, with its own little cast shadow. */
 function figure(g: G, name: string, cx: number, foot: number, h: number, flip = false) {
-  const f = figs[name];
+  const f = figs[name] ?? fallbackFigure(name);
   if (!f) return;
   const w = (f.width / f.height) * h;
   g.save();

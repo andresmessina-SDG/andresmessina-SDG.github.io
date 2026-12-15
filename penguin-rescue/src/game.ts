@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { tween, wait, setFast, easeOutBack, easeInOut, easeOut, easeIn, linear, type Ease } from './tween';
 import * as A from './art';
-import { makeCutout, useModel, modelPortraits, standee, paperMat, tileGeometry, rand, pick, canvasTex, makeCanvas, ctx2d, paperCanvas, mulberry } from './paper';
+import { makeCutout, useModel, modelPortraits, standee, paperMat, tileGeometry, rand, pick, canvasTex, makeCanvas, ctx2d, paperCanvas, mulberry, disposeObject } from './paper';
 import { LEVELS, type LevelDef, type Cell, type ChapterId } from './levels';
 import { buildTerrain, cellMask, LAND_Y, ICE } from './terrain';
 import {
@@ -12,7 +12,7 @@ import {
 } from './rules';
 import type { Sound } from './audio';
 import type { UI, Speaker, Line, Quest, Journal, JournalSide, JournalPage } from './ui';
-import { tr, t, touch, hops, fishes } from './i18n';
+import { tr, t, touch, hops, fishes, pl } from './i18n';
 import { loadScrapbook, type Page } from './scrapbook';
 
 export type { Cell };
@@ -33,12 +33,29 @@ const FOG_PX = 40;
 // Art used over and over (hearts, speech bubbles) is drawn once.
 const artCache = new Map<string, HTMLCanvasElement>();
 const cachedArt = (k: string, make: () => HTMLCanvasElement) => artCache.get(k) ?? artCache.set(k, make()).get(k)!;
+/** Side-quest things that belong to one chapter: never carried over the page, or into its save. */
+const CHAPTER_ITEMS = new Set(['eggs', 'shells', 'kite', 'lingon', 'tuft', 'chart', 'bunting', 'berries']);
+const flatMatCache = new WeakMap<HTMLCanvasElement, THREE.MeshStandardMaterial>();
+const flatGeoCache = new Map<string, THREE.PlaneGeometry>();
 /** Art lying flat on the page, `size` cells across. */
 function makeFlat(art: HTMLCanvasElement, size: number) {
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(size, (size * art.height) / art.width).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ map: canvasTex(art), alphaTest: 0.5, roughness: 0.9 }),
-  );
+  let mat = flatMatCache.get(art);
+  if (!mat) {
+    const tex = canvasTex(art);
+    tex.userData.shared = true;
+    mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.9 });
+    mat.userData.shared = true;
+    flatMatCache.set(art, mat);
+  }
+  const h = (size * art.height) / art.width;
+  const gk = `${size.toFixed(4)}x${h.toFixed(4)}`;
+  let geo = flatGeoCache.get(gk);
+  if (!geo) {
+    geo = new THREE.PlaneGeometry(size, h).rotateX(-Math.PI / 2);
+    geo.userData.shared = true;
+    flatGeoCache.set(gk, geo);
+  }
+  const m = new THREE.Mesh(geo, mat);
   m.receiveShadow = true;
   return m;
 }
@@ -326,6 +343,7 @@ export class Game {
   private gazeMat: THREE.MeshBasicMaterial;
   private prints: { mesh: THREE.Mesh; born: number }[] = [];
   private printMat: THREE.MeshBasicMaterial;
+  private printGeo: THREE.PlaneGeometry;
   private follower: THREE.Group | null = null;
   pos: Cell = [0, 0];
   inv = new Set<string>();
@@ -562,7 +580,11 @@ export class Game {
     }
 
     // Little footprints left in the snow.
-    this.printMat = new THREE.MeshBasicMaterial({ map: canvasTex(A.footprint()), transparent: true, depthWrite: false });
+    const printTex = canvasTex(A.footprint());
+    printTex.userData.shared = true;
+    this.printMat = new THREE.MeshBasicMaterial({ map: printTex, transparent: true, depthWrite: false });
+    this.printGeo = new THREE.PlaneGeometry(0.28, 0.28).rotateX(-Math.PI / 2);
+    this.printGeo.userData.shared = true;
   }
 
   /** World-space point the camera and tilt-shift should follow. */
@@ -719,7 +741,10 @@ export class Game {
         h.position.y = y0 + k * 1.3;
         h.position.x = x0 + Math.sin(k * 7 + ph) * 0.12;
         h.scale.setScalar(Math.max(0.001, k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85));
-      }, linear, i * 70).then(() => this.scene.remove(h));
+      }, linear, i * 70).then(() => {
+        this.scene.remove(h);
+        disposeObject(h);
+      });
     }
   }
 
@@ -731,13 +756,16 @@ export class Game {
     tween(300, (k) => b.scale.setScalar(Math.max(0.001, k)), easeOutBack)
       .then(() => wait(900))
       .then(() => tween(200, (k) => b.scale.setScalar(Math.max(0.001, 1 - k)), easeIn))
-      .then(() => this.scene.remove(b));
+      .then(() => {
+        this.scene.remove(b);
+        disposeObject(b);
+      });
   }
 
   private footprint(c: Cell) {
     const L = this.level!;
     if (L.def.night || L.def.mode !== 'walk' || 'o:;,'.includes(L.grid[c[1]][c[0]]) || TIDAL[L.grid[c[1]][c[0]]] || this.isIce(c)) return;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.28).rotateX(-Math.PI / 2), this.printMat.clone());
+    const m = new THREE.Mesh(this.printGeo, this.printMat.clone());
     m.position.copy(toWorld(c[0], c[1], LAND_Y + 0.004));
     m.rotation.y = (rand() - 0.5) * 0.5;
     L.root.add(m);
@@ -745,6 +773,7 @@ export class Game {
     if (this.prints.length > 40) {
       const old = this.prints.shift()!;
       old.mesh.parent?.remove(old.mesh);
+      (old.mesh.material as THREE.Material).dispose();
     }
   }
 
@@ -916,7 +945,13 @@ export class Game {
   /** Ice-block faces: a few painted variations, shared. */
   private iceBlockMat(n: number) {
     if (!this.iceBlockMats.length) {
-      for (let i = 0; i < 3; i++) this.iceBlockMats.push(new THREE.MeshStandardMaterial({ map: canvasTex(A.iceBlockFace(i + 1)), roughness: 0.35 }));
+      for (let i = 0; i < 3; i++) {
+        const tex = canvasTex(A.iceBlockFace(i + 1));
+        tex.userData.shared = true;
+        const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+        m.userData.shared = true;
+        this.iceBlockMats.push(m);
+      }
     }
     return this.iceBlockMats[n % 3];
   }
@@ -927,7 +962,10 @@ export class Game {
     const k = `${cracked}${plate}`;
     let m = this.thinMats.get(k);
     if (!m) {
-      m = new THREE.MeshStandardMaterial({ map: canvasTex(A.thinIce(cracked, plate + 1)), transparent: true, alphaTest: 0.1, roughness: 0.25 });
+      const tex = canvasTex(A.thinIce(cracked, plate + 1));
+      tex.userData.shared = true;
+      m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.1, roughness: 0.25 });
+      m.userData.shared = true;
       this.thinMats.set(k, m);
     }
     return m;
@@ -1215,7 +1253,8 @@ export class Game {
           case '~': {
             const edge = x === 0 || z === 0 || x === COLS - 1 || z === ROWS - 1;
             if (rand() < (edge ? 0.25 : 0.3)) {
-              const pv = this.stand(L, A.wave(night), 0.28, p.clone().add(new THREE.Vector3((rand() - 0.5) * 0.3, 0.012, 0.3)), later, 3);
+              const pv = this.stand(L, cachedArt('wave' + (night ? 1 : 0), () => A.wave(night)), 0.28, p.clone().add(new THREE.Vector3((rand() - 0.5) * 0.3, 0.012, 0.3)), later, 3);
+              (pv.userData.inner.userData.front as THREE.Mesh).castShadow = false;
               L.idlers.push({ obj: pv.userData.inner, phase: rand() * 6, kind: 'wave' });
             }
             break;
@@ -1761,9 +1800,13 @@ export class Game {
 
   /** `resume`: carry on from a save partway through the chapter, with Gentle mode as now chosen. */
   async playChapter(i: number, resume?: { mid: Mid; gentle: boolean }) {
-    if (this.level) this.scene.remove(this.level.root);
+    if (this.level) {
+      this.scene.remove(this.level.root);
+      disposeObject(this.level.root);
+    }
     this.camWide = true;
     this.dawn = 0;
+    this.auroraGlow = 0;
     const L = this.build(i);
     this.level = L;
     this.pos = [...L.start];
@@ -1871,6 +1914,15 @@ export class Game {
     await this.fold(L);
     this.player.visible = false;
     this.scene.remove(L.root);
+    disposeObject(L.root);
+    // Clear chapter-local collectibles so undelivered side-quest items don't leak into the next chapter's save.
+    for (const id of CHAPTER_ITEMS) this.inv.delete(id);
+    this.eggsFound = this.eggsHome = 0;
+    this.shellsFound = this.shellsGiven = 0;
+    this.lingonFound = this.lingonGiven = 0;
+    this.tuftsFound = this.tuftsGiven = 0;
+    this.bunting = this.berries = 0;
+    this.refreshInventory();
   }
 
   private async introOne() {
@@ -2111,7 +2163,7 @@ export class Game {
   }
 
   private orcaQuest(): Quest {
-    if (this.orca.distracted > 0) return { text: tr(`Grimfin is munching: ${hops(this.orca.distracted)} left`, `Гримфин жуёт: осталось ${hops(this.orca.distracted)}`) };
+    if (this.orca.distracted > 0) return { text: tr(`Grimfin is munching: ${hops(this.orca.distracted)} left`, `Гримфин жуёт: ${pl(this.orca.distracted, 'остался', 'осталось', 'осталось')} ${hops(this.orca.distracted)}`) };
     if (this.orca.alert) return { text: tr('Grimfin spotted you! Get out of sight NOW', 'Гримфин тебя заметил! Скорее прячься!') };
     return { text: this.lanternCovered ? tr('Lantern covered: Grimfin only sees you up close', 'Фонарик прикрыт: Гримфин видит тебя только вблизи') : tr('Keep out of the glowy squares and red rings', 'Не заходи в светящиеся квадратики и красные кольца') };
   }
@@ -2149,7 +2201,7 @@ export class Game {
   /** Everything that carries over from one chapter to the next, as it stands now. */
   snapshot(chapter: number): Progress {
     return {
-      v: 2, chapter, inv: [...this.inv], fish: this.fish, stars: this.stars,
+      v: 2, chapter, inv: [...this.inv].filter((id) => !CHAPTER_ITEMS.has(id)), fish: this.fish, stars: this.stars,
       puffin: this.puffinHelped, bobble: this.bobbleHelped, splashUsed: this.bobbleSplashUsed,
       gentle: this.gentle, covered: this.lanternCovered,
       walrus: this.walrusHelped, foxes: this.foxHelped, crates: this.crates,
@@ -2353,7 +2405,7 @@ export class Game {
   /** Step back one move: you, Grimfin, the ice blocks and your fish. */
   undo() {
     const L = this.level;
-    if (!L || !this.canUndo) return;
+    if (!L || (this.replaying ? !this.history.length : !this.canUndo)) return;
     this.log({ u: 1 });
     const s = this.history.pop()!;
     this.marker.visible = false;
@@ -3150,6 +3202,11 @@ export class Game {
     }
     this.busy = true;
     const [a, b] = L.def.dockFriends ?? [[this.pos[0] - 1, this.pos[1] - 1], [this.pos[0] - 1, this.pos[1] + 1]];
+    for (const [id, ch, to] of [['pip', 'A', a], ['pebble', 'B', b]] as const) {
+      const old = L.actorCell.get(id);
+      if (old) L.grid[old[1]][old[0]] = '.';
+      L.grid[to[1]][to[0]] = ch;
+    }
     await Promise.all([this.hopActor('pip', a), this.hopActor('pebble', b)]);
     const prompt = this.fish
       ? tr(`Lantern, boat and ${this.fish} fish, all packed! Shall we set sail for Grimfin's Cove?`, `Фонарик, кораблик и ${fishes(this.fish)} — всё собрано! Отплываем в бухту Гримфина?`)
@@ -4127,6 +4184,7 @@ export class Game {
   /** A burst of paper confetti that flutters down. */
   private confetti(at: THREE.Vector3, n = 36) {
     const geo = new THREE.PlaneGeometry(0.08, 0.12);
+    let left = n;
     for (let i = 0; i < n; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: A.PARTY_COLORS[i % A.PARTY_COLORS.length], side: THREE.DoubleSide, transparent: true });
       const m = new THREE.Mesh(geo, mat);
@@ -4141,6 +4199,7 @@ export class Game {
       }, linear, i * 8).then(() => {
         this.scene.remove(m);
         mat.dispose();
+        if (--left === 0) geo.dispose();
       });
     }
   }
@@ -4796,6 +4855,12 @@ export class Game {
     const { grim } = this.S;
     const L = this.level!;
     const ride = L.actorCell.get('grim')!;
+    if (!same(ride, L.def.tide!.ride)) {
+      // he's guarding the castle: he goes back to the crossing so Seal Rock is never cut off
+      await this.ui.say([[grim, tr("On guard! Not a single wave gets past me. But if you need to cross to Seal Rock, I'll wait at the crossing.", 'На страже! Ни одна волна мимо меня не пройдёт. Но если тебе нужно на Тюленью скалу, я подожду у переправы.')]]);
+      await this.grimSwim(L.def.tide!.ride);
+      return;
+    }
     if (tideLevel(this.tideTurn) < 2) {
       return this.ui.say([[grim, tr("The water's too shallow for me to come close. Come back at high tide! Watch the wheel, or wait a few turns.", 'Тут слишком мелко, мне не подплыть. Приходи в полную воду! Следи за колесом или подожди несколько ходов.')]]);
     }
@@ -5100,18 +5165,18 @@ export class Game {
   private async talkAutumn(who: string) {
     const { pip, pebble, tuck } = this.S;
     const L = this.level!;
+    if (who === 'pip' && this.inv.has('kite')) {
+      this.inv.delete('kite');
+      this.kiteHelped = true;
+      this.refreshInventory();
+      this.sound.chime([0, 4, 7, 12]);
+      this.hearts(L.actors.get('pip')!.position, 6);
+      await this.ui.say([[pip, tr("My kite! Thank you! I'll fly it at the winter festival, high enough for everyone to see.", 'Мой змей! Спасибо! Я запущу его на зимнем празднике, так высоко, чтобы все видели.')]]);
+      this.refreshQuests();
+      return;
+    }
     if (this.farewellDone && who !== 'tuck') return this.autumnEnd();
     if (who === 'pip') {
-      if (this.inv.has('kite')) {
-        this.inv.delete('kite');
-        this.kiteHelped = true;
-        this.refreshInventory();
-        this.sound.chime([0, 4, 7, 12]);
-        this.hearts(L.actors.get('pip')!.position, 6);
-        await this.ui.say([[pip, tr("My kite! Thank you! I'll fly it at the winter festival, high enough for everyone to see.", 'Мой змей! Спасибо! Я запущу его на зимнем празднике, так высоко, чтобы все видели.')]]);
-        this.refreshQuests();
-        return;
-      }
       return this.ui.say([[pip, this.kiteHelped
         ? tr('Look how it dances in the wind!', 'Смотри, как он танцует на ветру!')
         : tr('Stand at the edge of the little gully and wait for a gust that blows →. It will carry you onto the rock.', 'Встань на край маленького оврага и дождись порыва →. Он донесёт тебя до скалы.')]]);
@@ -5617,7 +5682,9 @@ export class Game {
     }
     // footprints fade
     for (const p of this.prints) {
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - (t - p.born) / 8);
+      const op = Math.max(0, 1 - (t - p.born) / 8);
+      p.mesh.visible = op > 0;
+      if (op > 0) (p.mesh.material as THREE.MeshBasicMaterial).opacity = op;
     }
     const flicker = 1 + Math.sin(t * 13) * 0.04 + Math.sin(t * 7.3) * 0.05;
     const base = this.inv.has('lantern') || this.frostLantern ? (L.def.night ? 2.6 : 0.6) : 0;
@@ -5633,12 +5700,14 @@ export class Game {
       r.visible = L.ready;
     }
     // the northern lights ripple, faint at first and bright on the owl's hill
-    L.auroras.forEach((m) => {
+    for (const m of L.auroras) {
+      m.visible = L.ready;
+      if (!L.ready) continue;
       const ph = m.userData.phase as number;
-      (m.material as THREE.MeshBasicMaterial).opacity = L.ready ? (0.3 + 0.7 * this.auroraGlow) * (0.75 + 0.25 * Math.sin(t * 0.5 + ph)) : 0;
+      (m.material as THREE.MeshBasicMaterial).opacity = (0.3 + 0.7 * this.auroraGlow) * (0.75 + 0.25 * Math.sin(t * 0.5 + ph));
       m.scale.x = 1 + 0.05 * Math.sin(t * 0.3 + ph);
       m.position.y += Math.sin(t * 0.7 + ph) * 0.0006;
-    });
+    }
     // meltwater runs downstream, a flipbook of three frames
     const frame = Math.floor(t * 5) % 3;
     for (const st of L.streams) (st.water.material as THREE.MeshStandardMaterial).map = st.frames[frame];

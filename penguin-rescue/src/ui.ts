@@ -123,7 +123,7 @@ export class UI {
     );
     window.addEventListener('keydown', (e) => {
       if (this.journalOpen) {
-        if (e.key === 'Escape' || e.key === 'j' || e.key === 'J') {
+        if (e.key === 'Escape' || e.code === 'KeyJ' || e.key === 'j' || e.key === 'J') {
           e.preventDefault();
           this.closeJournal();
         }
@@ -170,7 +170,7 @@ export class UI {
       const timer = window.setInterval(() => {
         i++;
         this.line.textContent = text.slice(0, i);
-        if (i % 3 === 0 && /\w/.test(text[i - 1] ?? '')) this.sound.blip(who.voice);
+        if (i % 3 === 0 && /[\p{L}\p{N}]/u.test(text[i - 1] ?? '')) this.sound.blip(who.voice);
         if (i >= text.length) finish();
       }, 24);
       this.advance = () => {

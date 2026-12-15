@@ -94,18 +94,21 @@ function setNight(k: number) {
   snow.setNight(k);
 }
 
-const book = new Book(scene);
 const post = new Post(renderer, scene, camera);
 const sound = new Sound();
 const ui = new UI(sound);
 // Baked pop-up figures (models/bake.py), named after the art they replace. Any that fail to load
-// keep their flat cutout.
+// keep their flat cutout. Only load the cast used by the active book.
 const modelUrls = import.meta.glob<string>('../models/baked/*.glb', { query: '?url', import: 'default', eager: true });
+const BOOK_MODELS = BOOK === 2
+  ? new Set(['hero', 'pip', 'pebble', 'tuck', 'grimfin', 'crab', 'eider', 'fluff', 'goose', 'hare', 'lemming', 'owl', 'ptarmigan'])
+  : new Set(['hero', 'pip', 'pebble', 'tuck', 'tuckSad', 'grimfin', 'bobble', 'fox', 'kit', 'puffin', 'walrus', 'walrusSpecs']);
 const ART_NAME: Record<string, string> = { grimfin: 'orca' };
 const models: Record<string, THREE.Object3D> = {};
 await Promise.all(
   Object.entries(modelUrls).map(async ([path, url]) => {
     const file = path.split('/').pop()!.replace('.glb', '');
+    if (!BOOK_MODELS.has(file)) return;
     try {
       models[ART_NAME[file] ?? file] = await loadModel(url);
     } catch (e) {
@@ -114,13 +117,15 @@ await Promise.all(
   }),
 );
 setCoverFigures(models);
-book.refreshCover();
+const book = new Book(scene);
 const game = new Game(scene, camera, sound, ui, models);
 const snow = new Snow(scene, mobile ? 360 : 700);
 if (mobile) renderer.shadowMap.autoUpdate = false;
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
+  if (!w || !h) return;
+  document.getElementById('objective')?.classList.toggle('mini', w < 600 || h < 500);
   const dpr = maxDpr;
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
@@ -178,26 +183,26 @@ canvas.addEventListener('pointerup', (e) => {
 });
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
-  w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0],
+  KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0],
 };
 window.addEventListener('keydown', (e) => {
   if (ui.open) return;
-  const d = KEYS[e.key];
+  const d = KEYS[e.code] ?? KEYS[e.key];
   if (d) {
     e.preventDefault();
     game.stepDir(d[0], d[1]);
-  } else if (e.key === ' ') {
+  } else if (e.code === 'Space' || e.key === ' ') {
     e.preventDefault();
     game.waitTurn();
-  } else if (e.key === 'j' || e.key === 'J') {
-    if (game.level) ui.openJournal();
-  } else if (e.key === 'm' || e.key === 'M') {
+  } else if (e.code === 'KeyJ') {
+    if (game.level?.ready) ui.openJournal();
+  } else if (e.code === 'KeyM') {
     toggleMute();
-  } else if (e.key === 'l' || e.key === 'L') {
+  } else if (e.code === 'KeyL') {
     game.toggleLantern();
-  } else if (e.key === 'f' || e.key === 'F') {
+  } else if (e.code === 'KeyF') {
     game.useFish();
-  } else if (e.key === 'z' || e.key === 'Z') {
+  } else if (e.code === 'KeyZ') {
     game.undo();
   }
 });
@@ -220,7 +225,11 @@ const rewindFrom = (delay: number) => {
   game.undo();
   rewind = window.setTimeout(() => rewindFrom(170), delay);
 };
-undoBtn.addEventListener('pointerdown', () => rewindFrom(450));
+undoBtn.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  stopRewind();
+  rewindFrom(450);
+});
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) undoBtn.addEventListener(ev, stopRewind);
 // a release anywhere else (or leaving the page) also stops it, so it can't keep rewinding by itself
 window.addEventListener('pointerup', stopRewind);
@@ -255,7 +264,6 @@ function syncActions() {
 // The tracker shows what's next on this page; tapping it opens the whole journal.
 // Phones show only the main goal in the tracker, to keep the page clear.
 const objective = document.getElementById('objective')!;
-if (window.innerWidth < 600 || window.innerHeight < 500) objective.classList.add('mini');
 objective.addEventListener('click', () => ui.openJournal());
 ui.journalSource = () => game.journal();
 ui.label = t;
@@ -405,7 +413,10 @@ function validMid(m: Mid | undefined, chapter: number): Mid | undefined {
     m.answers.every((a) => Number.isInteger(a) && a >= 0 && a < 4);
   return ok ? { moves: m.moves, answers: m.answers, map: m.map } : undefined;
 }
-const ITEMS = new Set(['lantern', 'boat', 'yarn', 'ball', 'fish', 'specs', 'present', 'bucket', 'whelk']);
+const ITEMS = new Set([
+  'lantern', 'boat', 'yarn', 'ball', 'fish', 'specs', 'present', 'bucket', 'whelk',
+  'eggs', 'shells', 'kite', 'lingon', 'tuft', 'chart', 'bunting', 'berries',
+]);
 function loadProgress(): Progress | null {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as (Omit<Progress, 'v'> & { v: number }) | null;
@@ -601,7 +612,10 @@ function replayStart(i: number): Progress {
   return {
     v: 2, chapter: i, inv: BOOK === 1 ? ['lantern', 'boat'] : [], fish: BOOK === 1 && done.has('yarn') ? 3 : 0, stars: 0,
     puffin: done.has('yarn'), bobble: done.has('ball'), splashUsed: false, gentle: gentleBox.checked, covered: false,
-    walrus: done.has('specs'), foxes: done.has('kits'), crates: 0, eider: done.has('eggs'), hare: done.has('burrow'),
+    walrus: done.has('specs'), foxes: done.has('kits'), crates: 0,
+    eider: done.has('eggs'), hare: done.has('burrow'),
+    crab: done.has('crab'), shells: done.has('shells'),
+    kite: done.has('kite'), lingon: done.has('lingon'), nest: done.has('nest'), chart: done.has('chart'),
   };
 }
 
