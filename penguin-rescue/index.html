@@ -321,6 +321,10 @@
   .card { margin: auto; max-width: 460px; padding: 28px 30px 24px; border-radius: 4px; text-align: center; transform: rotate(-0.6deg); }
   .card h1 { margin: 4px 0 10px; font-size: clamp(30px, 6vw, 42px); line-height: 1.05; }
   .card p { margin: 0 0 16px; line-height: 1.5; font-size: 17px; }
+  /* on a wide screen the closed book lies on the right: the title card sits beside it, not on it */
+  @media (min-width: 900px) and (orientation: landscape) {
+    #title .card { margin: auto auto auto max(24px, calc(26vw - 230px)); }
+  }
   .kicker { font-style: italic; color: var(--ink-soft); font-size: 15px !important; margin-bottom: 4px !important; }
   .help { font-size: 13px !important; color: var(--ink-soft); margin: 16px 0 0 !important; }
   .rotate { display: none; font-size: 14px !important; color: var(--accent); font-style: italic; margin: 12px 0 0 !important; }

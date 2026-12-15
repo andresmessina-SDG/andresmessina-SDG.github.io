@@ -704,7 +704,8 @@ export class Game {
     return pv;
   }
 
-  private tent(L: Level, c: Cell, color: string, delay: number) {
+  private tent(L: Level, c: Cell, color: string, delay: number, snow?: 'day' | 'night') {
+    if (snow) return this.snowHill(L, c, snow === 'night', delay);
     const w = 0.78, len = 0.6, d = 0.78;
     const theta = Math.acos(w / 2 / len);
     const mat = paperMat(color).clone();
@@ -729,6 +730,23 @@ export class Game {
       g.visible = k > 0.02;
       a.rotation.z = theta * k;
       b.rotation.z = -theta * k;
+    });
+  }
+
+  /** A snow hill: two cut-paper drifts, back to front, that pop up one after another. */
+  private snowHill(L: Level, c: Cell, night: boolean, delay: number) {
+    const base = toWorld(c[0], c[1], LAND_Y);
+    const layers: [number, number, number][] = [[-0.16, 0.05, 0.74], [0.18, -0.06, 0.5]];
+    layers.forEach(([dz, dx, h], i) => {
+      const pv = this.stand(L, A.snowMound(night, c[0] * 11 + c[1] * 5 + i), h, base.clone().add(new THREE.Vector3(dx, 0, dz)), delay + i * 70, 3);
+      pv.userData.cell = c;
+      const front = (pv.userData.inner as THREE.Group).userData.front as THREE.Mesh;
+      // snow facing the reader stays bright even though the lamp only grazes it
+      const m = front.material as THREE.MeshStandardMaterial;
+      m.emissive.set(0xffffff);
+      m.emissiveMap = m.map;
+      m.emissiveIntensity = night ? 0.12 : 0.3;
+      L.pick.push(front);
     });
   }
 
@@ -777,7 +795,7 @@ export class Game {
 
   private makeBlock(L: Level, id: string, c: Cell) {
     const g = new THREE.Group();
-    const m = new THREE.Mesh(tileGeometry(0.74, 0.56, 0.74), paperMat('#d4e9f7'));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.56, 0.74), this.iceBlockMat(c[0] + c[1]));
     m.position.y = 0.28;
     m.rotation.y = (rand() - 0.5) * 0.1;
     m.castShadow = m.receiveShadow = true;
@@ -796,6 +814,15 @@ export class Game {
     const pv = this.stand(L, A.star(), 0.46, toWorld(c[0], c[1], y), delay, 4);
     L.stars.set(key(c), pv);
     L.idlers.push({ obj: pv.userData.inner, phase: rand() * 6, kind: 'spin' });
+  }
+
+  private iceBlockMats: THREE.Material[] = [];
+  /** Ice-block faces: a few painted variations, shared. */
+  private iceBlockMat(n: number) {
+    if (!this.iceBlockMats.length) {
+      for (let i = 0; i < 3; i++) this.iceBlockMats.push(new THREE.MeshStandardMaterial({ map: canvasTex(A.iceBlockFace(i + 1)), roughness: 0.35 }));
+    }
+    return this.iceBlockMats[n % 3];
   }
 
   private thinMats = new Map<string, THREE.Material>();
@@ -1130,7 +1157,7 @@ export class Game {
             this.obstacle(L, A.pine(x * 7 + z * 3, def.season === 'spring' ? 'cap' : def.season === 'summer' ? 'none' : 'full'), 1.5 + rand() * 0.3, c, later, LAND_Y, 'sway');
             break;
           case '^':
-            this.tent(L, c, night ? '#d3deef' : def.season === 'summer' ? '#f1dcaa' : '#ffffff', later);
+            this.tent(L, c, night ? '#d3deef' : def.season === 'summer' ? '#f1dcaa' : '#ffffff', later, def.season === 'summer' ? undefined : night ? 'night' : 'day');
             break;
           case 'I':
             this.actor(L, 'igloo', A.igloo(), 0.95, c, later, null);
@@ -1644,9 +1671,9 @@ export class Game {
       [pebble, tr('Little icebergs block his spyglass. Hide behind them! And the red rings show where he can reach.', 'Маленькие айсберги закрывают ему обзор. Прячься за ними! А красные кольца показывают, куда он может дотянуться.')],
       [pip, touch
         ? tr('Tap the 🏮 button to cover your lantern. He can only spot you up close then, but you will miss the glowing stars.',
-          'Нажми кнопку 🏮, чтобы прикрыть фонарик. Тогда он заметит тебя только вблизи, зато светящиеся звёздочки будет не видно.')
+          'Нажми кнопку 🏮, чтобы прикрыть фонарик. Тогда он заметит тебя только вблизи, но светящихся звёздочек будет не видно.')
         : tr('Press L, or the 🏮 button, to cover your lantern. He can only spot you up close then, but you will miss the glowing stars.',
-          'Нажми L или кнопку 🏮, чтобы прикрыть фонарик. Тогда он заметит тебя только вблизи, зато светящиеся звёздочки будет не видно.')],
+          'Нажми L или кнопку 🏮, чтобы прикрыть фонарик. Тогда он заметит тебя только вблизи, но светящихся звёздочек будет не видно.')],
       this.fish
         ? [pebble, tr(`You have ${this.fish} fish. Toss one in a fishing hole, by the little flags, and Grimfin will munch for ${FISH_TURNS} hops.`,
           `У тебя ${fishes(this.fish)}. Брось одну в лунку у флажка, и Гримфин будет жевать целых ${hops(FISH_TURNS)}.`)]
@@ -2194,7 +2221,7 @@ export class Game {
         if (!path && this.icy) path = this.slideToward(target);
         if (!path) {
           this.sound.bump();
-          if (this.stuck()) return this.ui.toast(tr('Stuck on the ice! Press ⟲ to undo a step.', 'Застрял на льду! Нажми ⟲, чтобы отменить шаг.'));
+          if (this.stuck()) return this.ui.toast(tr('Stuck on the ice! Press ⟲ to undo a step.', 'Застряла на льду! Нажми ⟲, чтобы отменить шаг.'));
           if (act?.startsWith('block')) this.ui.toast(tr("You can't reach that side of the ice block.", 'К этой стороне ледяного блока не подойти.'));
           return;
         }
@@ -3378,7 +3405,7 @@ export class Game {
       await tween(320, (k) => sharp.scale.setScalar(Math.max(0.001, k)), easeOutBack);
       this.hearts(pv.position, 6);
       await this.ui.say([
-        [walrus, tr('Ah! Now I can see! A small explorer, a big glacier and a lovely blue sky.', 'Ах! Теперь вижу! Маленького путешественника, большой ледник и чудесное голубое небо.')],
+        [walrus, tr('Ah! Now I can see! A small explorer, a big glacier and a lovely blue sky.', 'Ах! Теперь вижу! Маленькую путешественницу, большой ледник и чудесное голубое небо.')],
         [walrus, tr('Here, have a sardine from my lunchbox. Grimfin can never resist a sardine.', 'Вот, возьми сардинку из моего обеда. Гримфин перед сардинкой не устоит.')],
         [walrus, tr("And if there's ever a party, count me in. I do a marvellous dance!", 'А если будет праздник — зовите меня. Я чудесно танцую!')],
       ]);
@@ -3829,7 +3856,7 @@ export class Game {
     const options = [tr('Fold the ice back', 'Сложить лёд обратно')];
     if (onIce && this.history.length) options.push(tr("I'll undo", 'Я отменю ход'));
     const r = await this.ui.ask(this.S.nar, onIce
-      ? tr("Oh no, you're stuck on the thin ice! Shall the page fold the ice back into place?", 'Ой, ты застрял на тонком льду! Пусть страница сложит лёд обратно?')
+      ? tr("Oh no, you're stuck on the thin ice! Shall the page fold the ice back into place?", 'Ой, ты застряла на тонком льду! Пусть страница сложит лёд обратно?')
       : tr("Oh no, the ice bridge is broken! Shall the page fold the ice back into place?", 'Ой, ледяной мостик сломался! Пусть страница сложит лёд обратно?'), options);
     if (r !== 0) return true;
     this.keep();
@@ -4024,14 +4051,14 @@ export class Game {
     const { grim } = this.S;
     if (this.iceCracked) {
       return this.ui.say([[grim, pick([
-        tr('Thank you for giving me another chance.', 'Спасибо, что дал мне ещё один шанс.'),
-        tr("Careful on the thin ice! Step where you haven't stepped before.", 'Осторожно на тонком льду! Наступай туда, где ещё не был.'),
+        tr('Thank you for giving me another chance.', 'Спасибо, что дала мне ещё один шанс.'),
+        tr("Careful on the thin ice! Step where you haven't stepped before.", 'Осторожно на тонком льду! Наступай туда, где ещё не была.'),
       ])]]);
     }
     this.busy = true;
     this.sound.chime([-12, -8, -5]);
     await this.ui.say([
-      [grim, tr("Hmm-hmm-hmm... oh! Hello, little friend! Isn't spring lovely?", 'Мм-мм-мм... ой! Привет, маленький друг! Правда, весна чудесная?')],
+      [grim, tr("Hmm-hmm-hmm... oh! Hello, little friend! Isn't spring lovely?", 'Мм-мм-мм... ой! Привет, дружочек! Правда, весна чудесная?')],
       [grim, tr('Last night I was so happy the ice was melting, I did my biggest belly-flop ever. SPLOOSH!', 'Ночью я так радовался, что лёд тает, что плюхнулся пузом изо всех сил. ПЛЮХ!')],
       [grim, tr("...and my splash sent things rolling all over the page. Mama Eider's eggs too. I heard her crying all morning.", '...и от моего плюха всё покатилось по странице. И яйца Мамы Гаги тоже. Я всё утро слышал, как она плачет.')],
       [grim, tr("That was me. I didn't mean to, but I did it, and I'm very sorry.", 'Это был я. Я не хотел, но так получилось, и мне очень стыдно.')],
@@ -4041,15 +4068,15 @@ export class Game {
       ? [[grim, tr('Oh, thank you! That makes my fins feel all warm.', 'Ой, спасибо! От этого у меня даже плавники потеплели.')]]
       : [
         [grim, tr("No... it wasn't. Next time I'll look before I leap.", 'Да... это было неосторожно. В следующий раз я сначала посмотрю, а потом прыгну.')],
-        [grim, tr('Thank you for telling me true. And for giving me another chance.', 'Спасибо, что сказал честно. И что даёшь мне ещё один шанс.')],
+        [grim, tr('Thank you for telling me true. And for giving me another chance.', 'Спасибо, что сказала честно. И что даёшь мне ещё один шанс.')],
       ]);
     await this.ui.say([[grim, tr('Let me help put things right. That thick ice is too hard for penguin feet, but not for my nose!', 'Давай я помогу всё исправить. Толстый лёд пингвинам не по силам, а моему носу — запросто!')]]);
     await this.crackThickIce();
     this.iceCracked = true;
     await this.ui.say([
-      [grim, tr("There! It's thin now, so tread carefully: it holds you once, then CRACK. Step where you haven't stepped before!", 'Вот! Теперь он тонкий, так что ступай осторожно: один раз выдержит, а потом ХРУСЬ. Наступай туда, где ещё не был!')],
+      [grim, tr("There! It's thin now, so tread carefully: it holds you once, then CRACK. Step where you haven't stepped before!", 'Вот! Теперь он тонкий, так что ступай осторожно: один раз выдержит, а потом ХРУСЬ. Наступай туда, где ещё не была!')],
       this.eiderHelped
-        ? [grim, tr("You found all of Mama Eider's eggs? Oh, I am glad. I'll go and say sorry to her myself.", 'Ты нашёл все яйца Мамы Гаги? Ох, как я рад. Пойду сам попрошу у неё прощения.')]
+        ? [grim, tr("You found all of Mama Eider's eggs? Oh, I am glad. I'll go and say sorry to her myself.", 'Ты нашла все яйца Мамы Гаги? Ох, как я рад. Пойду сам попрошу у неё прощения.')]
         : [grim, tr("And if you find Mama Eider's eggs, I'll go and say sorry to her myself.", 'А если найдёшь яйца Мамы Гаги, я сам попрошу у неё прощения.')],
     ]);
     this.busy = false;
@@ -4101,7 +4128,7 @@ export class Game {
       this.hearts(bloom.position, 8);
     }
     const lines: Line[] = [
-      [pip, tr('You made it! Look, look: the very first flower of spring!', 'Ты дошёл! Смотри, смотри: самый первый весенний цветок!')],
+      [pip, tr('You made it! Look, look: the very first flower of spring!', 'Ты дошла! Смотри, смотри: самый первый весенний цветок!')],
       [pebble, tr("We waited all morning for it to open. You can't hurry a flower, but it was worth the wait.", 'Мы всё утро ждали, когда он раскроется. Цветок не поторопишь, но он того стоил.')],
     ];
     if (this.eiderHelped) {
@@ -4338,7 +4365,7 @@ export class Game {
       [tuck, tr("It's all flat.", 'Он совсем плоский.')],
       [grim, tr("Oh no. I did it again, didn't I? I only wanted to show you my wave. I'm so sorry.", 'Ой-ой. Я опять, да? Я просто хотел показать вам волну. Мне очень жаль.')],
     ]);
-    const r = await this.ui.ask(grim, tr('Will you forgive me?', 'Простите меня?'), [tr('Of course, Grimfin', 'Конечно, Гримфин'), tr('You knocked it right down', 'Ты же всё смыл')]);
+    const r = await this.ui.ask(grim, tr('Will you forgive me?', 'Вы меня простите?'), [tr('Of course, Grimfin', 'Конечно, Гримфин'), tr('You knocked it right down', 'Ты же всё смыл')]);
     await this.ui.say(r === 0
       ? [[grim, tr('You are the kindest friends an orca ever had.', 'Вы самые добрые друзья, какие только бывают у косатки.')]]
       : [

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Book } from './book';
+import { setCoverFigures } from './cover';
 import { Post } from './fx';
 import { Sound } from './audio';
 import { UI } from './ui';
@@ -72,10 +73,12 @@ const NIGHT = { hemiSky: new THREE.Color(0x5a70b0), hemiGround: new THREE.Color(
 let night = 0;
 /** Daylight follows the season: summer's midnight sun is low, warm and golden. */
 function setSeasonLight(season: string) {
-  const summer = season === 'summer';
-  DAY.lampColor.set(summer ? 0xffb874 : 0xffc98a);
+  const summer = season === 'summer', winter = season === 'winter';
+  // winter keeps the warm lamp but lets the snow stay a cool ice-blue white
+  DAY.lampColor.set(summer ? 0xffb874 : winter ? 0xffdcb6 : 0xffc98a);
   DAY.lampPos.set(summer ? -17 : -11, summer ? 21 : 28, summer ? 13 : 15);
-  DAY.hemiSky.set(summer ? 0xfff0dc : 0xe7eeff);
+  DAY.hemiSky.set(summer ? 0xfff0dc : winter ? 0xd6e6ff : 0xe7eeff);
+  DAY.hemi = winter ? 0.62 : 0.55;
   setNight(night);
 }
 function setNight(k: number) {
@@ -109,6 +112,8 @@ await Promise.all(
     }
   }),
 );
+setCoverFigures(models);
+book.refreshCover();
 const game = new Game(scene, camera, sound, ui, models);
 const snow = new Snow(scene, mobile ? 360 : 700);
 if (mobile) renderer.shadowMap.autoUpdate = false;

@@ -355,3 +355,8 @@ Paper stars will unlock outfits as well as stickers. The idea, to settle before 
 | 2026-11-27 | Spring's dams can't be reset, and stuck-on-thin-ice offers to fold the ice back | Each block only fits its own stream, so a dam is never wrong; folding back means no trap, even after undo history is cleared |
 | 2026-11-27 | Summer's Grimfin trouble: his wave washes the sandcastle away; he says sorry and helps rebuild it | Agreed |
 | 2026-11-27 | Summer leaves out floating ice blocks, the boat and mist | Kept the relaxed chapter simple; the tide and waiting are its idea |
+| 2026-12-15 | The game is a gift, played in Russian; polish what exists first, then Autumn, in a 10-day plan | Asked: a finished product to hand over in 10 days |
+| 2026-12-15 | In Russian, the explorer is a girl (дошла, нашла, застряла) | Agreed; the player is the person it is made for |
+| 2026-12-15 | New covers: cloth, gold foil and an arched cut-paper picture of the friends (the baked figures), with seasonal corner marks on Book Two; Book Two's cloth is teal; the title card sits beside the closed book | Asked for beauty, coziness and cuteness on the covers; teal, celeste and ice blue are her colours |
+| 2026-12-15 | Book One look pass: painted ice blocks, snow hills as two pop-up cut-paper drifts (spring keeps them as last snow), cooler winter daylight | The plain cubes and folded cards read as placeholders next to Book Two |
+| 2026-12-15 | Book Two's end card no longer says the next page is "still being drawn": "Until the next page" | A gift should feel finished |

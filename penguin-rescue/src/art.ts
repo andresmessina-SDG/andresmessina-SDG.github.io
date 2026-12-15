@@ -1573,6 +1573,113 @@ export function thinIce(cracked: boolean, seed = 1) {
   return c;
 }
 
+/** One face of a pushable ice block: clear blue ice with a frosted rim, glints and a hairline crack. */
+export function iceBlockFace(seed = 1) {
+  const r = mulberry(seed);
+  const c = makeCanvas(256, 256);
+  const g = ctx2d(c);
+  const grd = g.createLinearGradient(0, 0, 256, 256);
+  grd.addColorStop(0, '#e4f4fb');
+  grd.addColorStop(0.5, '#bfe2f2');
+  grd.addColorStop(1, '#9fcde6');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 256);
+  // frosted rim, like the edge of a cut ice cube
+  g.strokeStyle = 'rgba(255,255,255,0.8)';
+  g.lineWidth = 16;
+  g.strokeRect(8, 8, 240, 240);
+  g.strokeStyle = 'rgba(120,175,210,0.35)';
+  g.lineWidth = 3;
+  g.strokeRect(19, 19, 218, 218);
+  // glints
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(255,255,255,0.85)';
+  g.lineWidth = 9;
+  g.beginPath();
+  g.moveTo(46, 96); g.lineTo(96, 46);
+  g.stroke();
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(52, 128); g.lineTo(126, 54);
+  g.moveTo(176, 214); g.lineTo(212, 178);
+  g.stroke();
+  // a hairline crack and a few tiny bubbles
+  g.strokeStyle = 'rgba(70,130,180,0.45)';
+  g.lineWidth = 2;
+  g.beginPath();
+  let x = 150 + r() * 40, y = 30;
+  g.moveTo(x, y);
+  for (let i = 0; i < 5; i++) g.lineTo((x += (r() - 0.5) * 40), (y += 22 + r() * 14));
+  g.stroke();
+  for (let i = 0; i < 9; i++) {
+    g.strokeStyle = 'rgba(255,255,255,0.7)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(40 + r() * 176, 40 + r() * 176, 2 + r() * 3, 0, TAU);
+    g.stroke();
+  }
+  return c;
+}
+
+/** A cut-paper snow drift for a pop-up snow hill: a soft lumpy mound, cool blue in its hollows. */
+export function snowMound(night: boolean, seed = 1) {
+  const r = mulberry(seed);
+  const W = 300, H = 170;
+  const c = makeCanvas(W, H);
+  const g = ctx2d(c);
+  // the outline: two or three soft, rounded humps of different sizes
+  const humps = 2 + Math.floor(r() * 2);
+  const hs = Array.from({ length: humps }, (_, i) => ({ c: (i + 0.5) / humps + (r() - 0.5) * 0.12, a: 0.6 + r() * 0.4, s: 0.2 + r() * 0.08 }));
+  const pts: [number, number][] = [];
+  for (let x = 0; x <= W; x += 4) {
+    const t = x / W;
+    let y = 0;
+    for (const h of hs) y += h.a * Math.exp(-(((t - h.c) / h.s) ** 2));
+    const edge = Math.min(1, t / 0.22, (1 - t) / 0.22);
+    pts.push([x, H - 2 - Math.min(1, y * 0.85) * (H - 14) * edge * edge * (3 - 2 * edge)]);
+  }
+  const path = () => {
+    g.beginPath();
+    g.moveTo(0, H);
+    for (const [x, y] of pts) g.lineTo(x, y);
+    g.lineTo(W, H);
+    g.closePath();
+  };
+  path();
+  const grd = g.createLinearGradient(0, 10, 0, H);
+  grd.addColorStop(0, night ? '#eef2fa' : '#ffffff');
+  grd.addColorStop(0.7, night ? '#dbe3f3' : '#f7fbfe');
+  grd.addColorStop(1, night ? '#bccae4' : '#ddebf5');
+  g.fillStyle = grd;
+  g.fill();
+  // a cool shadow tucked under each hump, and a bright rim along the top
+  g.save();
+  path();
+  g.clip();
+  for (let i = 0; i < 3; i++) {
+    const x = W * (0.2 + r() * 0.6), y = H * (0.7 + r() * 0.2);
+    const sh = g.createRadialGradient(x, y, 4, x, y, 70);
+    sh.addColorStop(0, night ? 'rgba(110,130,180,0.25)' : 'rgba(150,190,225,0.22)');
+    sh.addColorStop(1, 'rgba(140,180,215,0)');
+    g.fillStyle = sh;
+    g.fillRect(0, 0, W, H);
+  }
+  g.restore();
+  g.strokeStyle = 'rgba(255,255,255,0.9)';
+  g.lineWidth = 3;
+  g.beginPath();
+  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y + 3) : g.moveTo(x, y + 3)));
+  g.stroke();
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = `rgba(255,255,255,${0.7 + r() * 0.3})`;
+    const [x, y] = pts[2 + Math.floor(r() * (pts.length - 4))];
+    g.beginPath();
+    g.arc(x, y + 8 + r() * 40, 1 + r() * 2, 0, TAU);
+    g.fill();
+  }
+  return c;
+}
+
 /** Thick ice: an opaque white-blue plate with a darker cut edge, too solid to crack underfoot. */
 export function thickIce(seed = 1) {
   const r = mulberry(seed);
