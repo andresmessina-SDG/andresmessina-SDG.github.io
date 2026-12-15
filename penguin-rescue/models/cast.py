@@ -600,6 +600,239 @@ def crab():
     inked("small", SMALL, 4, RED, w=0.004)
 
 # ======================================================================================
+# Book Two, autumn. Mama Goose: a barnacle goose, side on, facing left like her drawn cutout.
+# Grey barred back, black neck and crown, a cream-white face, and the teal scarf she knitted
+# for the long flight south.
+# ======================================================================================
+def goose():
+    P.begin("goose", 1.0)
+    GREY, GREY_DK, BLACK, BLACK_DK, FACE, PALE = '#a7adb4', '#6b727b', '#2e323a', '#171a1f', '#f6f1e4', '#ece8de'
+    TEAL, TEAL_DK = '#3f9f97', '#276c66'
+    BODY = smooth([(-0.27, 0.42), (-0.2, 0.52), (-0.04, 0.57), (0.16, 0.565), (0.33, 0.53), (0.47, 0.52), (0.45, 0.45),
+                   (0.35, 0.36), (0.2, 0.27), (0.0, 0.23), (-0.17, 0.26), (-0.26, 0.33)])
+    BELLY = smooth([(-0.24, 0.35), (-0.15, 0.27), (0.0, 0.24), (0.19, 0.28), (0.33, 0.37), (0.15, 0.36), (-0.05, 0.35),
+                    (-0.17, 0.39)])
+    WING = smooth([(-0.12, 0.5), (0.05, 0.545), (0.25, 0.535), (0.44, 0.505), (0.32, 0.43), (0.12, 0.39), (-0.06, 0.41)])
+    NECK = smooth([(-0.27, 0.45), (-0.29, 0.62), (-0.29, 0.79), (-0.22, 0.85), (-0.15, 0.8), (-0.15, 0.63),
+                   (-0.1, 0.5)])
+    HEAD = ellipse(-0.25, 0.865, 0.088, 0.072, n=36)
+    FACEP = smooth([(-0.315, 0.875), (-0.29, 0.905), (-0.23, 0.912), (-0.18, 0.885), (-0.19, 0.835), (-0.25, 0.815),
+                    (-0.305, 0.835)], n=8)
+    BILL = smooth([(-0.325, 0.88), (-0.395, 0.866), (-0.4, 0.852), (-0.325, 0.842)], n=6)
+    LEGS = [smooth([(x - 0.012, 0.27), (x + 0.012, 0.27), (x + 0.01, 0.04), (x - 0.01, 0.04)], n=4) for x in (-0.04, 0.07)]
+    FEET = [smooth([(x + 0.02, 0.05), (x - 0.085, 0.012), (x - 0.08, -0.004), (x + 0.025, 0.0)], n=6) for x in (-0.04, 0.07)]
+    BAND = smooth([(-0.305, 0.615), (-0.22, 0.645), (-0.13, 0.615), (-0.13, 0.545), (-0.22, 0.575), (-0.305, 0.545)], n=6)
+    TAILS = smooth([(-0.17, 0.58), (-0.11, 0.565), (-0.06, 0.43), (-0.075, 0.405), (-0.125, 0.41)], n=6)
+    P.backing([BODY, NECK, HEAD, BILL, TAILS] + LEGS + FEET)
+    P.easel(-0.15, 0.25, 0.3, 0.2)
+    for i, (leg, foot) in enumerate(zip(LEGS, FEET)):
+        card(f"leg{i}", leg, 1, BLACK, wash=0)
+        inked(f"foot{i}", foot, 1.2, '#3a3d44', w=0.003, wash=0)
+    card("body", BODY, 2, GREY)
+    hatch("body_h", crescent(BODY, -0.04, 0.05), BODY, 2, angle=70, color=GREY_DK)
+    ink("body_ink", BODY, 2, 0.006)
+    inked("belly", BELLY, 2.5, PALE, w=0.0035, wash=0.05)
+    card("wing", WING, 3, '#9aa1a9')
+    for i in range(6):   # the black-and-white barring along her back
+        x = -0.06 + i * 0.085
+        z = 0.47 + 0.03 * math.sin(i * 0.7)
+        line(f"bar{i}", [(x - 0.03, z + 0.03), (x, z - 0.005), (x + 0.04, z + 0.01)], 3.2, 0.0035, color=BLACK)
+        line(f"barw{i}", [(x - 0.02, z + 0.012), (x + 0.005, z - 0.018), (x + 0.04, z - 0.008)], 3.2, 0.0026, color='#f1efe9')
+    ink("wing_ink", WING, 3, 0.005)
+    card("neck", NECK, 4, BLACK)
+    hatch("neck_h", crescent(NECK, -0.03, 0.02), NECK, 4, spacing=0.0095, color=BLACK_DK)
+    ink("neck_ink", NECK, 4, 0.005)
+    card("head", HEAD, 5, BLACK)
+    ink("head_ink", HEAD, 5, 0.005)
+    inked("face", FACEP, 5.5, FACE, w=0.003, wash=0.04)
+    line("lore", [(-0.315, 0.862), (-0.29, 0.865), (-0.265, 0.872)], 5.6, 0.007, color=BLACK)
+    inked("bill", BILL, 5.7, '#2b2e34', w=0.003, wash=0)
+    card("eye", ellipse(-0.258, 0.872, 0.016, 0.018, n=20), 6, INK, wash=0)
+    card("glint", ellipse(-0.263, 0.879, 0.005, 0.005, n=10), 6.3, '#ffffff', wash=0)
+    card("cheek", ellipse(-0.215, 0.85, 0.022, 0.013, n=16), 5.8, BLUSH, wash=0)
+    # her scarf: a knitted band round the neck, both ends trailing down her breast, fringed
+    inked("scarf", BAND, 7, TEAL, w=0.004, wash=0.06)
+    for i in range(7):
+        x = -0.29 + i * 0.026
+        line(f"rib{i}", [(x, 0.56 + i * 0.004), (x + 0.004, 0.59 + i * 0.004), (x, 0.62 + i * 0.002)], 7.1, 0.0022, color=TEAL_DK)
+    inked("scarfend", TAILS, 7.2, TEAL, w=0.004, wash=0.06)
+    for i in range(4):
+        z = 0.54 - i * 0.03
+        line(f"endrow{i}", [(-0.15 + i * 0.012, z), (-0.12 + i * 0.012, z - 0.004), (-0.095 + i * 0.01, z - 0.01)], 7.3, 0.002, color=TEAL_DK)
+    line("stripe", [(-0.135, 0.47), (-0.1, 0.46), (-0.07, 0.44)], 7.3, 0.006, color='#f2e6c8')
+
+# ======================================================================================
+# Fluff: Mama Goose's littlest, a round gosling of soft yellow down, facing left like her mama.
+# ======================================================================================
+def gosling():
+    P.begin("fluff", 0.45)
+    YEL, YEL_DK, WING_C = '#efd682', '#b89b4a', '#e2c66e'
+    BODY = fluffy(0.04, 0.25, 0.2, tufts=16, depth=0.06)
+    HEAD = fluffy(-0.12, 0.5, 0.13, tufts=12, depth=0.07)
+    WING = smooth([(0.0, 0.3), (0.13, 0.33), (0.22, 0.25), (0.15, 0.16), (0.04, 0.2)], n=6)
+    BEAK = smooth([(-0.235, 0.515), (-0.315, 0.495), (-0.235, 0.465)], n=6)
+    FEET = [smooth([(x + 0.02, 0.06), (x - 0.06, 0.012), (x - 0.055, -0.002), (x + 0.03, 0.0)], n=6) for x in (-0.05, 0.08)]
+    TUFT = [ellipse(-0.13 + dx, 0.64 + dz, 0.014, 0.04, n=18, rot=r) for dx, dz, r in ((-0.02, 0.0, 20), (0.012, 0.01, -8))]
+    # smooth ovals behind the down: offsetting the bumpy outline itself leaves little loops
+    P.backing([ellipse(0.04, 0.25, 0.212, 0.212), ellipse(-0.12, 0.5, 0.14, 0.14), BEAK] + FEET + TUFT)
+    P.easel(-0.1, 0.12, 0.06, 0.16)
+    for i, f in enumerate(FEET):
+        inked(f"foot{i}", f, 1, '#6d6a58', w=0.003, wash=0)
+    for i, t in enumerate(TUFT):
+        inked(f"tuft{i}", t, 1.5, YEL, w=0.003, wash=0.04)
+    card("body", BODY, 2, YEL, wash=0.06)
+    hatch("body_h", crescent(BODY, -0.05, 0.04), BODY, 2, color=YEL_DK)
+    ink("body_ink", BODY, 2, 0.0045)
+    inked("wing", WING, 3, WING_C, w=0.0035, wash=0.05)
+    line("wingline", [(0.05, 0.25), (0.12, 0.27), (0.18, 0.24)], 3.1, 0.0022, color=YEL_DK)
+    card("head", HEAD, 4, YEL, wash=0.05)
+    hatch("head_h", crescent(HEAD, -0.04, 0.03), HEAD, 4, spacing=0.0095, w=0.002, color=YEL_DK)
+    ink("head_ink", HEAD, 4, 0.004)
+    inked("beak", BEAK, 4.5, '#55575c', w=0.003, wash=0)
+    card("eye", ellipse(-0.155, 0.53, 0.019, 0.021, n=20), 5, INK, wash=0)
+    card("glint", ellipse(-0.16, 0.539, 0.006, 0.006, n=10), 5.3, '#ffffff', wash=0)
+    card("cheek", ellipse(-0.115, 0.48, 0.026, 0.015, n=16), 4.8, BLUSH, wash=0)
+
+# ======================================================================================
+# The ptarmigan: a willow ptarmigan in autumn, side on, facing left. Speckled brown back going
+# white for winter on the wings and belly, a red comb over the eye, feathered snowshoe feet.
+# ======================================================================================
+def ptarmigan():
+    P.begin("ptarmigan", 0.7)
+    BROWN, BROWN_DK, SNOW, RED = '#9c7650', '#5e452e', '#f5f2eb', '#d4483a'
+    BODY = smooth([(-0.22, 0.36), (-0.13, 0.45), (0.05, 0.48), (0.22, 0.45), (0.34, 0.39), (0.39, 0.3), (0.33, 0.2),
+                   (0.16, 0.12), (-0.05, 0.12), (-0.18, 0.19), (-0.23, 0.28)])
+    BELLY = smooth([(-0.19, 0.24), (-0.06, 0.14), (0.14, 0.14), (0.3, 0.21), (0.16, 0.25), (-0.02, 0.27)], n=8)
+    WING = smooth([(0.0, 0.31), (0.19, 0.345), (0.37, 0.31), (0.31, 0.22), (0.12, 0.2), (-0.01, 0.25)])
+    TAIL = smooth([(0.34, 0.37), (0.44, 0.39), (0.46, 0.33), (0.37, 0.3)], n=6)
+    HEAD = ellipse(-0.2, 0.5, 0.1, 0.095, n=36)
+    BEAK = smooth([(-0.285, 0.515), (-0.335, 0.493), (-0.29, 0.472)], n=6)
+    COMB = smooth([(-0.255, 0.56), (-0.2, 0.588), (-0.15, 0.565), (-0.2, 0.556)], n=6)
+    FEET = [fluffy(x, 0.075, 0.05, tufts=8, depth=0.12, n=48) for x in (-0.06, 0.08)]
+    P.backing([BODY, HEAD, BEAK, TAIL] + [ellipse(x, 0.075, 0.056, 0.056) for x in (-0.06, 0.08)])
+    P.easel(-0.15, 0.2, 0.08, 0.18)
+    for i, f in enumerate(FEET):   # feathered snowshoe feet with dark claws peeping out
+        inked(f"foot{i}", f, 1, SNOW, w=0.0035, wash=0.04)
+        x = (-0.06, 0.08)[i]
+        for t in range(3):
+            line(f"claw{i}{t}", [(x - 0.03 + t * 0.03, 0.035), (x - 0.034 + t * 0.03, 0.02)], 1.2, 0.0028, color='#3a332c')
+    inked("tail", TAIL, 1.5, '#2f2a26', w=0.004, wash=0)
+    card("body", BODY, 2, BROWN)
+    hatch("body_h", crescent(BODY, -0.04, 0.05), BODY, 2, angle=70, color=BROWN_DK)
+    for i in range(16):   # speckles and little crescent feathers
+        x = -0.15 + (i * 0.137) % 0.48
+        z = 0.3 + ((i * 0.071) % 0.15)
+        line(f"speck{i}", [(x - 0.015, z), (x, z - 0.01), (x + 0.015, z)], 2.2, 0.003, color=BROWN_DK)
+    ink("body_ink", BODY, 2, 0.006)
+    inked("belly", BELLY, 2.5, SNOW, w=0.0035, wash=0.04)
+    inked("wing", WING, 3, SNOW, w=0.0045, wash=0.04)
+    for i in range(4):
+        x = 0.06 + i * 0.07
+        line(f"primary{i}", [(x, 0.31), (x + 0.04, 0.27), (x + 0.07, 0.24)], 3.1, 0.0022, color='#a9a49a')
+    card("head", HEAD, 4, BROWN)
+    hatch("head_h", crescent(HEAD, -0.03, 0.03), HEAD, 4, spacing=0.0095, w=0.002, color=BROWN_DK)
+    for i, (x, z) in enumerate(((-0.17, 0.56), (-0.13, 0.52), (-0.14, 0.47), (-0.24, 0.46))):
+        line(f"hspeck{i}", [(x - 0.012, z), (x, z - 0.008), (x + 0.012, z)], 4.2, 0.0026, color=BROWN_DK)
+    ink("head_ink", HEAD, 4, 0.005)
+    inked("beak", BEAK, 4.5, '#33302c', w=0.003, wash=0)
+    inked("comb", COMB, 4.6, RED, w=0.003, wash=0.04)
+    card("eye", ellipse(-0.215, 0.52, 0.016, 0.018, n=20), 5, INK, wash=0)
+    card("glint", ellipse(-0.22, 0.527, 0.005, 0.005, n=10), 5.3, '#ffffff', wash=0)
+    card("cheek", ellipse(-0.18, 0.47, 0.022, 0.013, n=16), 4.8, BLUSH, wash=0)
+
+# ======================================================================================
+# Book Two, first frost. The snowy owl: front on, round and white with dark flecks, great golden
+# eyes, and a lilac knitted shawl over her shoulders against the cold.
+# ======================================================================================
+def owl():
+    P.begin("owl", 0.9)
+    SNOW, SHADE, FLECK, GOLD = '#f7f5ef', '#a9adb6', '#4a4c55', '#f0c13c'
+    LILAC, LILAC_DK = '#a68bd8', '#7a62b0'
+    BODY = smooth(mirror([(0, 1.0), (0.12, 0.99), (0.22, 0.945), (0.275, 0.85), (0.28, 0.72), (0.3, 0.56), (0.31, 0.38),
+                          (0.28, 0.22), (0.2, 0.1), (0.1, 0.06), (0, 0.055)]))
+    DISC = ellipse(0, 0.8, 0.205, 0.15, n=48)
+    WING_R = smooth([(0.24, 0.7), (0.33, 0.6), (0.365, 0.42), (0.33, 0.22), (0.27, 0.13), (0.225, 0.3), (0.225, 0.55)])
+    SHAWL = smooth(mirror([(0, 0.665), (0.13, 0.672), (0.25, 0.69), (0.29, 0.62), (0.15, 0.5), (0, 0.4)]))
+    FOOT_R = fluffy(0.09, 0.06, 0.06, tufts=8, depth=0.12, n=48)
+    P.backing([BODY, WING_R, flipx(WING_R)] + [ellipse(x, 0.06, 0.067, 0.067) for x in (-0.09, 0.09)])
+    P.easel(-0.12, 0.12, 0.08, 0.24)
+    for s, sh in ((1, FOOT_R), (-1, flipx(FOOT_R))):
+        inked(f"foot{s}", sh, 1, SNOW, w=0.0035, wash=0.04)
+        for t in range(3):
+            line(f"talon{s}{t}", [(s * (0.06 + t * 0.03), 0.02), (s * (0.058 + t * 0.03), 0.002)], 1.2, 0.004, color='#2c2a2a')
+    card("body", BODY, 2, SNOW, wash=0.05)
+    hatch("body_h", crescent(BODY, -0.07, 0.035), BODY, 2, spacing=0.012, w=0.002, color=SHADE)
+    for i in range(18):   # dark flecks on the breast, in loose rows
+        row, k = divmod(i, 6)
+        x = -0.19 + k * 0.075 + (row % 2) * 0.035
+        z = 0.36 - row * 0.085
+        line(f"fleck{i}", [(x - 0.016, z + 0.004), (x, z - 0.008), (x + 0.016, z + 0.004)], 2.2, 0.004, color=FLECK)
+    ink("body_ink", BODY, 2, 0.006)
+    for s, w in ((1, WING_R), (-1, flipx(WING_R))):
+        card(f"wing{s}", w, 3, '#f1efe8', wash=0.05)
+        for i in range(4):
+            z = 0.58 - i * 0.1
+            line(f"wbar{s}{i}", [(s * 0.25, z), (s * 0.29, z - 0.012), (s * 0.33, z - 0.004)], 3.2, 0.0045, color=FLECK)
+        ink(f"wing{s}_ink", w, 3, 0.005)
+    inked("disc", DISC, 4, '#fcfbf7', w=0.003, wash=0.03)
+    for i, (x, z) in enumerate(((-0.12, 0.95), (0.1, 0.96), (0.0, 0.975), (-0.2, 0.9), (0.19, 0.9))):
+        line(f"crown{i}", [(x - 0.012, z), (x, z - 0.006), (x + 0.012, z)], 4.1, 0.0032, color=FLECK)
+    for s in (-1, 1):
+        inked(f"iris{s}", ellipse(s * 0.088, 0.82, 0.055, 0.055, n=32), 5, GOLD, w=0.004, wash=0.04)
+        card(f"pupil{s}", ellipse(s * 0.088, 0.815, 0.03, 0.03, n=24), 5.3, INK, wash=0)
+        card(f"glint{s}", ellipse(s * 0.088 + 0.012, 0.83, 0.01, 0.01, n=12), 5.6, '#ffffff', wash=0)
+        card(f"cheek{s}", ellipse(s * 0.155, 0.735, 0.03, 0.017, n=16), 4.8, BLUSH, wash=0)
+        line(f"brow{s}", [(s * 0.04, 0.89), (s * 0.09, 0.9), (s * 0.14, 0.885)], 4.6, 0.003, color=SHADE)
+    inked("beak", smooth([(-0.02, 0.77), (0.02, 0.77), (0.0, 0.725)], n=6), 5.5, '#3f3b36', w=0.002, wash=0)
+    # the shawl, knitted in ribs with a little fringe at its point
+    inked("shawl", SHAWL, 6, LILAC, w=0.0045, wash=0.06)
+    for i in range(9):
+        x = -0.22 + i * 0.055
+        line(f"srib{i}", [(x, 0.67), (x * 0.7, 0.6), (x * 0.35, 0.52)], 6.1, 0.0022, color=LILAC_DK)
+    for i in range(5):
+        x = -0.03 + i * 0.015
+        line(f"fringe{i}", [(x, 0.41 - abs(x) * 0.5), (x * 1.3, 0.37 - abs(x) * 0.5)], 6.2, 0.0024, color=LILAC_DK)
+
+# ======================================================================================
+# Mama Lemming: a round little Norway lemming sitting up on her haunches, front on, so she reads
+# from the steep camera. Golden-brown with the dark cap of her kind, cream tummy, paws held at
+# her chest, tiny ears tucked in her fur, and whiskers.
+# ======================================================================================
+def lemming():
+    P.begin("lemming", 0.5)
+    FUR, FUR_DK, CAP_C, CREAM, PINK = '#c99852', '#86602f', '#4c3420', '#f2e4c6', '#e7b98e'
+    BODY = smooth(mirror([(0, 0.62), (0.12, 0.605), (0.2, 0.545), (0.25, 0.42), (0.275, 0.27), (0.26, 0.13), (0.19, 0.045),
+                          (0.09, 0.015), (0, 0.012)]))
+    BELLY = smooth(mirror([(0, 0.385), (0.09, 0.375), (0.15, 0.3), (0.17, 0.18), (0.13, 0.07), (0, 0.045)]))
+    CAP = smooth(mirror([(0, 0.62), (0.12, 0.605), (0.19, 0.555), (0.1, 0.545), (0, 0.56)]))
+    EAR_R = ellipse(0.165, 0.575, 0.05, 0.045, n=24)
+    PAW_R = ellipse(0.055, 0.31, 0.036, 0.026, n=18, rot=20)
+    FOOT_R = ellipse(0.11, 0.025, 0.06, 0.026, n=18)
+    P.backing([BODY, EAR_R, flipx(EAR_R), FOOT_R, flipx(FOOT_R)])
+    P.easel(-0.1, 0.1, 0.06, 0.2)
+    for s_, ear in ((1, EAR_R), (-1, flipx(EAR_R))):
+        inked(f"ear{s_}", ear, 1, FUR, w=0.0035, wash=0.05)
+        card(f"earin{s_}", ellipse(s_ * 0.165, 0.58, 0.026, 0.022, n=16), 1.2, PINK, wash=0)
+    card("body", BODY, 2, FUR)
+    hatch("body_h", crescent(BODY, -0.05, 0.04), BODY, 2, color=FUR_DK)
+    ink("body_ink", BODY, 2, 0.0055)
+    inked("cap", CAP, 2.3, CAP_C, w=0.003, wash=0.05)
+    inked("belly", BELLY, 2.5, CREAM, w=0.003, wash=0.04)
+    for s_ in (-1, 1):
+        sh = FOOT_R if s_ == 1 else flipx(FOOT_R)
+        inked(f"foot{s_}", sh, 2.7, PINK, w=0.003, wash=0)
+        line(f"haunch{s_}", [(s_ * 0.24, 0.24), (s_ * 0.2, 0.14), (s_ * 0.21, 0.06)], 2.6, 0.003)
+        pw = PAW_R if s_ == 1 else flipx(PAW_R)
+        inked(f"paw{s_}", pw, 2.9, PINK, w=0.0025, wash=0)
+        card(f"eye{s_}", ellipse(s_ * 0.075, 0.475, 0.022, 0.024, n=20), 3, INK, wash=0)
+        card(f"glint{s_}", ellipse(s_ * 0.075 + 0.007, 0.484, 0.007, 0.007, n=10), 3.3, '#ffffff', wash=0)
+        card(f"cheek{s_}", ellipse(s_ * 0.13, 0.42, 0.03, 0.017, n=16), 2.9, BLUSH, wash=0)
+        for k in range(3):
+            line(f"whisk{s_}{k}", [(s_ * 0.04, 0.425 - k * 0.008), (s_ * 0.14, 0.43 - k * 0.02), (s_ * 0.22, 0.425 - k * 0.035)], 3.1, 0.0016)
+    inked("nose", smooth([(-0.02, 0.44), (0.02, 0.44), (0.0, 0.42)], n=6), 3.2, '#c9727a', w=0.002, wash=0)
+    line("mouth", [(-0.022, 0.405), (0.0, 0.415), (0.022, 0.405)], 3.2, 0.0025)
+
+# ======================================================================================
 CAST = {
     "tuck":        lambda: penguin("tuck", 1.0, '#d6a646', '#a8802f', hat=('#7e9dc4', '#5e7da5')),
     "tuckSad":     lambda: penguin("tuckSad", 1.0, '#d6a646', '#a8802f', hat=('#7e9dc4', '#5e7da5'), sad=True),
@@ -616,6 +849,11 @@ CAST = {
     "eider":       eider,
     "hare":        hare,
     "crab":        crab,
+    "goose":       goose,
+    "fluff":       gosling,
+    "ptarmigan":   ptarmigan,
+    "owl":         owl,
+    "lemming":     lemming,
 }
 
 if __name__ == "__main__":   # importing this file (bake.py does) only defines the cast

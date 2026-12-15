@@ -258,7 +258,8 @@ reuse an existing verb, and does it look like paper?
   headland, and the geese fly south (goodbyes theme). Side quests: Pip's kite on the rock in the
   little gully (you can only be blown back, which is the point), and the ptarmigan's three sprigs
   of lingonberries (jam for the winter festival). Not built: pushing blocks or the boat with the
-  wind. Characters are flat cutouts for now (goose, gosling, ptarmigan). A map checker
+  wind. Mama Goose, Fluff and the ptarmigan are Blender figures (`models/cast.py`), facing left like
+  their drawings; Fluff is mirrored in your hood so she looks where you're going. A map checker
   (BFS over position and wind state) found every star and quest reachable and no trap states.
   Five stars.
 
@@ -291,8 +292,10 @@ reuse an existing verb, and does it look like paper?
   and night stars show without it. Side quests: the owl's star chart (on the island in the middle)
   and three tufts of cotton grass for Mama Lemming's winter nest (the plan's "dig out" became
   lining the nest, which fits sliding better). A map checker (BFS over position and frost turn)
-  found everything reachable and no trap states. Five stars. Owl, lemming, lantern posts, frost
-  plates and aurora are flat cutouts for now.
+  found everything reachable and no trap states. Five stars. The owl (in a lilac knitted
+  shawl) and Mama Lemming are Blender figures; Mama Lemming sits up front on, because a low side-on
+  animal flattens into a puck under the steep camera near the front of the page. Lantern posts,
+  frost plates and the aurora stay drawn paper, like the props in Book One.
 
 #### Chapter Ten · Winter · The Blizzard Homecoming
 - **Look and weather:** heavy snow, a whiteout, then a clear starry sky for the finale.
@@ -394,3 +397,4 @@ Paper stars will unlock outfits as well as stickers. The idea, to settle before 
 | 2026-12-15 | Book Two's end card no longer says the next page is "still being drawn": "Until the next page" | A gift should feel finished |
 | 2026-12-15 | Autumn: the wind turns like a clock, gusts carry you over gullies, the lost gosling rides in your hood | Clock order makes gusts readable without a big forecast UI; carrying Fluff avoids a follower that the wind would also have to push |
 | 2026-12-15 | First Frost: the lake freezes ring by ring, lit lantern posts keep the channel open, and Grimfin is the one stuck in the ice | Keeps Grimfin's trouble-then-forgiveness thread; the boat twist would have needed the sailing mode in a night level |
+| 2026-12-15 | Blender figures for Mama Goose, Fluff, the ptarmigan, the snowy owl and Mama Lemming; every Book Two character is now a baked figure | Asked for; props stay drawn paper, as in Book One |

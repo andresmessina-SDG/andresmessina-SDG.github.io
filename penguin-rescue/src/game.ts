@@ -1550,7 +1550,7 @@ export class Game {
             this.actor(L, 'owl', this.art.owl, 0.95, c, later, null);
             break;
           case ']':
-            this.actor(L, 'lemming', this.art.lemming, 0.5, c, later, 'waddle');
+            this.actor(L, 'lemming', this.art.lemming, 0.6, c, later, 'waddle');
             break;
           case '{':
           case '[': {
@@ -5149,6 +5149,7 @@ export class Game {
     this.flyAway(pv);
     const ride = makeCutout(this.art.fluff, 0.26, 4);
     ride.position.set(-0.2, 0.58, -0.04);
+    ride.scale.x = -1; // she looks the way you're going
     this.facing.add(ride);
     this.fluffRide = ride;
     this.sound.chime([0, 4, 7, 12]);
