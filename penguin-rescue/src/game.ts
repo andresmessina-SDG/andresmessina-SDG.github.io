@@ -2868,8 +2868,8 @@ export class Game {
     const old = this.pos;
     this.face(c);
     if (this.sail) this.sound.rustle(0.25);
-    else if (this.isIce(c) && !this.isIce(old)) this.sound.rustle(0.45);
-    else if (!this.isIce(old)) this.sound.step(this.level!.grid[c[1]][c[0]] !== 'o');
+    else if (this.isIce(c) || this.isIce(old)) this.sound.slide();
+    else this.sound.step(this.level!.grid[c[1]][c[0]] !== 'o');
     this.footprint(old);
     this.pos = c;
     const fromIce = this.isThin(old);
@@ -3381,7 +3381,7 @@ export class Game {
     }
     this.record();
     this.busy = true;
-    this.sound.rustle(0.5);
+    this.sound.slide();
     const from = b.obj.position.clone();
     const to = toWorld(t[0], t[1], LAND_Y);
     const old = b.cell;
@@ -3541,6 +3541,7 @@ export class Game {
 
   private async orcaSwim(from: Cell, to: Cell) {
     const pv = this.orcaPv;
+    this.sound.swim();
     const a = toWorld(from[0], from[1]), b = toWorld(to[0], to[1]);
     await tween(200, (k) => {
       pv.position.x = a.x + (b.x - a.x) * k;
@@ -3560,7 +3561,7 @@ export class Game {
     switch (r) {
       case 'munch':
         this.orcaInner.rotation.z = o.distracted % 2 ? 0.07 : -0.07;
-        this.sound.blip(120);
+        this.sound.munch();
         break;
       case 'done-munching':
         this.orcaInner.rotation.z = 0;
@@ -3600,6 +3601,8 @@ export class Game {
         break;
     }
     this.updateRings();
+    // bubbles under the floes where he is about to come up
+    if ([...this.level!.rings.values()].some((r) => r.visible)) this.sound.bubbles();
     this.updateGaze();
     this.refreshQuests();
     return false;
@@ -4447,6 +4450,7 @@ export class Game {
 
   /** A burst of paper confetti that flutters down. */
   private confetti(at: THREE.Vector3, n = 36) {
+    this.sound.pop();
     const geo = new THREE.PlaneGeometry(0.08, 0.12);
     let left = n;
     for (let i = 0; i < n; i++) {
