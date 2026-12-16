@@ -28,6 +28,7 @@ const LEVELS = {
   melody: -11, accomp: -17, step: -12.5, rustle: -13, fold: -9, page: -7, bump: -14.5, chime: -8.5, flare: -8.5,
   shimmer: -14.5, blip: -5.5, grumble: -6, splash: -5.5, crack: -9.5, gust: -8, honk: -8.5, bell: -3.5,
   wind: -16, waves: -13, rain: -14.5, blizzard: -8.5,
+  slide: -10, bubbles: -12, swim: -11, pop: -7, munch: -12, shutter: -5,
 };
 type Bank = keyof typeof manifest;
 type Loop = 'wind' | 'waves' | 'rain' | 'blizzard';
@@ -61,6 +62,8 @@ export class Sound {
   private nextT = 0;
   private stepI = 0;
   private score = DAY;
+  private glide: GainNode | null = null;
+  private glideEnd = 0;
   muted = false;
 
   start() {
@@ -256,8 +259,52 @@ export class Sound {
     this.play('fold', LEVELS.fold + 20 * Math.log10(Math.max(vol, 0.1)), { rate: 0.94 + Math.random() * 0.12 });
   }
 
+  /** A big page turning over: it lifts quietly, so the swish comes as the page swings across. */
   pageTurn() {
-    this.play('page', LEVELS.page, { i: 0 });
+    this.play('page', LEVELS.page, { at: (this.ctx?.currentTime ?? 0) + 0.4 });
+  }
+
+  /** Belly-sliding on the ice: call it every hop of the slide; the glide fades out once the calls stop. */
+  slide() {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || !this.bufs.slide) return;
+    if (!this.glide) {
+      this.glide = this.gain(1, this.sfx);
+      this.play('slide', LEVELS.slide, { out: this.glide, rate: 0.92 + Math.random() * 0.16 });
+    }
+    const g = this.glide;
+    window.clearTimeout(this.glideEnd);
+    this.glideEnd = window.setTimeout(() => {
+      g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      window.setTimeout(() => g.disconnect(), 600);
+      if (this.glide === g) this.glide = null;
+    }, 170);
+  }
+
+  /** Bubbles rising: Grimfin is underneath, about to come up. */
+  bubbles() {
+    this.play('bubbles', LEVELS.bubbles, { rate: 0.75 + Math.random() * 0.1 });
+  }
+
+  /** Grimfin swimming along at the surface. */
+  swim() {
+    this.play('swim', LEVELS.swim, { rate: 0.9 + Math.random() * 0.2, len: 1 });
+  }
+
+  /** Grimfin munching a fish. */
+  munch() {
+    this.play('munch', LEVELS.munch, { rate: 0.72 + Math.random() * 0.1, dry: true });
+  }
+
+  /** Confetti: a little pop and a flutter of paper. */
+  pop() {
+    this.play('pop', LEVELS.pop, { rate: 0.9 + Math.random() * 0.2 });
+    this.rustle(0.35);
+  }
+
+  /** The camera taking a chapter's photo. */
+  shutter() {
+    this.play('shutter', LEVELS.shutter, { dry: true });
   }
 
   step(snow = true) {

@@ -19,7 +19,7 @@ From the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) 
 ## Paper, footsteps and the book
 
 From [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) by [Kenney](https://www.kenney.nl) (CC0):
-page turns (bookFlip), pop-up folds and bumps (bookClose, bookPlace), footsteps on ground (footstep).
+pop-up folds and bumps (bookClose, bookPlace), footsteps on ground (footstep).
 
 ## Recordings from [Freesound](https://freesound.org) (CC0)
 
@@ -37,3 +37,10 @@ page turns (bookFlip), pop-up folds and bumps (bookClose, bookPlace), footsteps 
 | spring rain | [Gentle Rain.wav](https://freesound.org/people/shelbyshark/sounds/501243/) by shelbyshark |
 | waves | [Gentle ocean waves fizzing bubbles.WAV](https://freesound.org/people/jackmichaelking/sounds/518669/) by jackmichaelking |
 | blizzard | [Polar Wind](https://freesound.org/people/Fission9/sounds/521820/) by Fission9 |
+| page turns | [Book Page Turning](https://freesound.org/people/EminYILDIRIM/sounds/535358/) by EminYILDIRIM |
+| sliding on the ice, pushing ice blocks | [Skates on Ice.wav](https://freesound.org/people/Rehanjo/sounds/593623/) by Rehanjo |
+| bubbles where Grimfin will come up | [Bubbles_Short_1.wav](https://freesound.org/people/SilentStrikeZ/sounds/389626/) by SilentStrikeZ |
+| Grimfin swimming | [Water_Paddle_soft_023.wav](https://freesound.org/people/EpicWizard/sounds/316598/) by EpicWizard |
+| Grimfin munching a fish | [EatingSFX.wav](https://freesound.org/people/maugusto_sfx/sounds/521253/) by maugusto_sfx |
+| confetti | [Popping Cork](https://freesound.org/people/milcahrawr/sounds/622150/) by milcahrawr |
+| the chapter photo | [Contarex camera shutter.wav](https://freesound.org/people/Tonik1105/sounds/520684/) by Tonik1105 |

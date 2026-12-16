@@ -16,7 +16,7 @@ import urllib.parse
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
-from audiolib import SR, load, split, fade, highpass, lowpass, limit, momentary_max, integrated, peak_db, encode  # noqa: E402
+from audiolib import SR, load, split, envelope, fade, highpass, lowpass, limit, momentary_max, integrated, peak_db, encode  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TARGET = -20.0  # LUFS: loudest moment of a one-shot, or the average of a loop
@@ -38,6 +38,13 @@ SOURCES = {
     'rain': FS + '501/501243_8644110-hq.ogg',
     'waves': FS + '518/518669_6089496-hq.ogg',
     'blizzard': FS + '521/521820_9395330-hq.ogg',
+    'skates': FS + '593/593623_12589944-hq.ogg',
+    'pages': FS + '535/535358_10912485-hq.ogg',
+    'bubbles': FS + '389/389626_4103633-hq.ogg',
+    'paddle': FS + '316/316598_2291325-hq.ogg',
+    'cork': FS + '622/622150_11995365-hq.ogg',
+    'bite': FS + '521/521253_9363865-hq.ogg',
+    'shutter': FS + '520/520684_10067806-hq.ogg',
     # Kenney, 50 RPG sound effects (CC0)
     'kenney': 'https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip',
 }
@@ -118,6 +125,13 @@ def loop(name, x, start, length, manifest, xfade=2.0, pad=0.3):
     manifest[name] = {'loop': [pad, pad + length]}
 
 
+def swell(x, db=-8, lead=0.06):
+    """Skips a slow fade-in: starts `lead` seconds before the sound first comes within `db` of its peak."""
+    env = envelope(x)
+    i = int(np.argmax(env > env.max() + db))
+    return x[max(0, int((i * 0.01 - lead) * SR)):]
+
+
 def note(x, keep, tail=0.6):
     """One instrument note from its attack, `keep` seconds long with a gentle release."""
     i = max(0, int(np.argmax(np.abs(x))) - int(0.003 * SR))
@@ -137,7 +151,15 @@ def main():
     sprite('honk', pieces(load(src('honk')), {0}), m)
     sprite('gust', pieces(load(src('gust')), {0}), m)
     sprite('grumble', pieces(load(src('whale')), {1, 2, 11}), m)
-    sprite('page', [kenney(n) for n in ('bookFlip1', 'bookFlip2', 'bookFlip3')], m)
+    sprite('page', pieces(load(src('pages')), {2, 7, 9, 10}), m)
+    # skates gliding on ice, the blade's edge softened into a belly-slide
+    sprite('slide', [swell(lowpass(p, f=5000)) for p in pieces(load(src('skates')), {0, 1, 2, 3})], m)
+    bub = load(src('bubbles'))
+    sprite('bubbles', [bub[int(t * SR):int((t + 0.55) * SR)] for t in (0.15, 0.85, 1.6, 2.35, 3.1)], m)
+    sprite('swim', pieces(load(src('paddle')), {0}), m)
+    sprite('pop', pieces(load(src('cork')), {0}), m)
+    sprite('munch', pieces(load(src('bite')), {0}), m)
+    sprite('shutter', pieces(load(src('shutter')), {0}), m)
     sprite('fold', [kenney(n) for n in ('bookClose', 'bookPlace1', 'bookPlace2')], m)
     # instruments: each note with its sounding pitch, so the game can play any note from the nearest
     sprite('glock', [note(load(src('glock_' + k)), 2.4) for k in GLOCK_NOTES], m, quality=3,

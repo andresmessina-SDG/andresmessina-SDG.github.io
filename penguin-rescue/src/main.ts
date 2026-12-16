@@ -480,6 +480,7 @@ if (replayAt >= 0) {
 const letter = document.getElementById('letter')!;
 function showLetter() {
   letter.hidden = false;
+  sound.rustle(1);
   const ok = document.getElementById('letterOk')!;
   ok.focus();
   return new Promise<void>((r) => ok.addEventListener('click', () => {
@@ -567,7 +568,7 @@ async function snapshot(i: number) {
   await pause(300);
   const photo = await takePhoto();
   recordPage(def.id, { ...game.pageNow(), photo });
-  sound.blip(1500);
+  sound.shutter();
   sound.fold(0.8);
   const flash = document.getElementById('flash')!;
   flash.classList.remove('go');
