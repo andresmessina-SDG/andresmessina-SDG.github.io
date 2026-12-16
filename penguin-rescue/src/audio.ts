@@ -1,35 +1,63 @@
-// Procedural paper sounds and a music-box score, all synthesised with Web Audio.
+// The game's sound: recorded public-domain sounds (sounds/make.py builds them, sounds/CREDITS.md
+// lists them), a music-box score played on a sampled glockenspiel and vibraphone, and a soft room
+// reverb, all mixed through Web Audio.
+import manifest from '../sounds/manifest.json';
 
 type Note = number | null;
 
 const DAY: { mel: Note[]; bass: number[]; step: number; base: number } = {
-  // 3/4, eight bars, in C major pentatonic
+  // 3/4, eight bars, in C major pentatonic (base: the MIDI note the tune is written from)
   mel: [7, null, 4, 5, 4, 2, 0, null, 2, 4, null, null, 7, null, 9, 7, 4, 2, 4, 2, 0, 2, null, null],
   bass: [0, -3, -7, -5, 0, -3, -7, -5],
   step: 0.3,
-  base: 523.25,
+  base: 72,
 };
 const NIGHT: typeof DAY = {
   mel: [0, null, 3, 5, 3, 0, -2, null, 0, 3, null, null, 7, null, 5, 3, 0, -2, 0, null, null, null, null, null],
   bass: [0, -4, 3, -5, 0, -4, -2, -5],
   step: 0.42,
-  base: 440,
+  base: 69,
 };
 
-const hz = (base: number, semis: number) => base * Math.pow(2, semis / 12);
+/**
+ * The whole mix, in dB. Every recording is levelled to -20 LUFS when it is built, so these numbers
+ * are the balance. Measured in the game: the music sits near -28 LUFS, the weather -36 to -28,
+ * footsteps and dialogue below the music, pickups a few dB above it, and nothing past -22.
+ */
+const LEVELS = {
+  melody: -11, accomp: -17, step: -12.5, rustle: -13, fold: -9, page: -7, bump: -14.5, chime: -8.5, flare: -8.5,
+  shimmer: -14.5, blip: -5.5, grumble: -6, splash: -5.5, crack: -9.5, gust: -8, honk: -8.5, bell: -3.5,
+  wind: -16, waves: -13, rain: -14.5, blizzard: -8.5,
+};
+type Bank = keyof typeof manifest;
+type Loop = 'wind' | 'waves' | 'rain' | 'blizzard';
+
+const urls = import.meta.glob<string>('../sounds/*.mp3', { query: '?url', import: 'default', eager: true });
+const db = (d: number) => Math.pow(10, d / 20);
+const midiOf = (hz: number) => 69 + 12 * Math.log2(hz / 440);
+
+// Start downloading straight away (no audio context is needed for that), so the sounds are
+// ready by the time the book is opened.
+const files: Partial<Record<Bank, Promise<ArrayBuffer>>> = {};
+for (const [path, url] of Object.entries(urls)) {
+  const name = path.split('/').pop()!.replace('.mp3', '') as Bank;
+  files[name] = fetch(url).then((r) => r.arrayBuffer());
+}
 
 export class Sound {
   ctx: AudioContext | null = null;
   private master!: GainNode;
-  private sfx!: GainNode;
   private music!: GainNode;
-  private wind!: GainNode;
-  private water!: GainNode;
-  private rain!: GainNode;
-  private raining = false;
+  private sfx!: GainNode;
+  private amb!: GainNode;
+  private verb!: GainNode;
+  private bufs: Partial<Record<Bank, AudioBuffer>> = {};
+  private loops: Partial<Record<Loop, GainNode>> = {};
+  private last: Partial<Record<Bank, number>> = {};
+  private night = false;
   private waving = false;
+  private raining = false;
   private blizzarding = 0;
-  private noise!: AudioBuffer;
   private nextT = 0;
   private stepI = 0;
   private score = DAY;
@@ -43,21 +71,37 @@ export class Sound {
     const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new Ctor();
     this.ctx = ctx;
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.connect(ctx.destination);
-    this.master = this.gain(this.muted ? 0 : 0.9, comp);
-    this.sfx = this.gain(0.9, this.master);
-    this.music = this.gain(0.16, this.master);
+    // every sound is levelled already, so the only processing is a limiter that stops a pile-up
+    // of sounds from ever getting harsh (Web Audio's compressor adds make-up gain, about +1.6 dB
+    // for these settings, which the trim takes back off)
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -3;
+    lim.knee.value = 0;
+    lim.ratio.value = 20;
+    lim.attack.value = 0.002;
+    lim.release.value = 0.12;
+    lim.connect(ctx.destination);
+    const trim = this.gain(db(-1.6), lim);
+    this.master = this.gain(this.muted ? 0 : 1, trim);
+    this.music = this.gain(1, this.master);
+    this.sfx = this.gain(1, this.master);
+    this.amb = this.gain(1, this.master);
+    // a small warm room: the music box and the bells ring on in it, the paper sounds barely
+    const room = ctx.createConvolver();
+    room.buffer = this.roomTone(2.4);
+    this.verb = this.gain(0.32, room);
+    room.connect(this.master);
+    this.music.connect(this.verb);
 
-    const len = ctx.sampleRate * 2;
-    this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = this.noise.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-
-    this.wind = this.ambient(420, 0.6, 0.09, 0.07 + 0.16 * this.blizzarding);
-    this.water = this.ambient(380, 1.4, 0.23, this.waving ? 0.1 : 0);
-    this.rain = this.ambient(2600, 0.7, 0.07, this.raining ? 0.05 : 0);
+    for (const [name, data] of Object.entries(files) as [Bank, Promise<ArrayBuffer>][]) {
+      data
+        .then((d) => ctx.decodeAudioData(d.slice(0)))
+        .then((b) => {
+          this.bufs[name] = b;
+          if (name in LEVELS && 'loop' in manifest[name]) this.startLoop(name as Loop);
+        })
+        .catch((e) => console.warn(`sound ${name} unavailable`, e));
+    }
     this.nextT = ctx.currentTime + 0.4;
     setInterval(() => this.schedule(), 60);
   }
@@ -69,293 +113,228 @@ export class Sound {
     return g;
   }
 
-  private ambient(freq: number, q: number, lfoHz: number, level: number) {
+  /** An impulse response for a small, soft room: decaying noise that loses its highs as it fades. */
+  private roomTone(len: number) {
     const ctx = this.ctx!;
+    const n = Math.floor(len * ctx.sampleRate);
+    const b = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / ctx.sampleRate;
+        const k = 0.35 + 0.6 * Math.exp(-t * 2.2); // darker as it decays
+        lp += k * ((Math.random() * 2 - 1) - lp);
+        d[i] = lp * Math.exp(-t * 3.1) * (t < 0.012 ? t / 0.012 : 1);
+      }
+    }
+    return b;
+  }
+
+  // ------------------------------------------------------------------ playing recordings
+
+  /** Plays one piece of a bank (a random one, never the same twice running, unless `i` is given). */
+  private play(bank: Bank, level: number, o: { i?: number; rate?: number; at?: number; pan?: number; out?: AudioNode; len?: number; dry?: boolean } = {}) {
+    const ctx = this.ctx, buf = this.bufs[bank];
+    if (!ctx || !buf || this.muted) return;
+    const segs = (manifest[bank] as { segs: number[][] }).segs;
+    let i = o.i;
+    if (i === undefined) {
+      i = Math.floor(Math.random() * segs.length);
+      if (segs.length > 1 && i === this.last[bank]) i = (i + 1) % segs.length;
+      this.last[bank] = i;
+    }
+    const [start, dur] = segs[i];
+    const t = o.at ?? ctx.currentTime, rate = o.rate ?? 1;
     const src = ctx.createBufferSource();
-    src.buffer = this.noise;
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = db(level);
+    let node: AudioNode = src.connect(g);
+    if (o.pan) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, o.pan));
+      node = node.connect(p);
+    }
+    node.connect(o.out ?? this.sfx);
+    if (!o.dry && !o.out) node.connect(this.verb);
+    if (o.len !== undefined) {
+      // a short tap of a longer note: let it ring off quickly
+      g.gain.setValueAtTime(db(level), t + o.len * 0.25);
+      g.gain.exponentialRampToValueAtTime(0.001, t + o.len);
+    }
+    // (the length to play is measured in the recording's own time, not the retuned time)
+    src.start(t, start, Math.min(dur, o.len === undefined ? dur : (o.len + 0.01) * rate));
+  }
+
+  /** One instrument note: the nearest recorded note, retuned. */
+  private note(bank: 'glock' | 'vibes' | 'chime', midi: number, level: number, o: { at?: number; pan?: number; out?: AudioNode; len?: number } = {}) {
+    const ms = manifest[bank].midi;
+    let i = 0;
+    for (let k = 1; k < ms.length; k++) if (Math.abs(ms[k] - midi) < Math.abs(ms[i] - midi)) i = k;
+    this.play(bank, level, { ...o, i, rate: Math.pow(2, (midi - ms[i]) / 12) });
+  }
+
+  private startLoop(name: Loop) {
+    const ctx = this.ctx!;
+    const [a, b] = manifest[name].loop;
+    const src = ctx.createBufferSource();
+    src.buffer = this.bufs[name]!;
     src.loop = true;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = freq;
-    f.Q.value = q;
-    const out = this.gain(level, this.master);
-    const mod = ctx.createGain();
-    mod.gain.value = 0.6;
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = lfoHz;
-    const depth = ctx.createGain();
-    depth.gain.value = 0.4;
-    lfo.connect(depth).connect(mod.gain);
-    src.connect(f).connect(mod).connect(out);
-    src.start();
-    lfo.start();
-    return out;
+    src.loopStart = a;
+    src.loopEnd = b;
+    const g = this.gain(0, this.amb);
+    src.connect(g);
+    src.start(ctx.currentTime, a + Math.random() * (b - a));
+    this.loops[name] = g;
+    this.ambience(0.5);
+  }
+
+  /** Fades each ambience loop toward what the page needs now. */
+  private ambience(fade = 1.5) {
+    if (!this.ctx) return;
+    const want: Record<Loop, number> = {
+      wind: (this.night ? 0.75 : 1) * (1 - 0.5 * this.blizzarding),
+      waves: this.waving ? 1 : this.night ? 0.8 : 0,
+      rain: this.raining ? 1 : 0,
+      blizzard: this.blizzarding,
+    };
+    for (const [k, g] of Object.entries(this.loops) as [Loop, GainNode][]) {
+      g.gain.setTargetAtTime(want[k] * db(LEVELS[k]), this.ctx.currentTime, fade);
+    }
   }
 
   setMuted(m: boolean) {
     this.muted = m;
     if (this.ctx) {
       if (!m && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
-      this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+      this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.05);
     }
   }
 
   setNight(night: boolean) {
+    this.night = night;
     this.score = night ? NIGHT : DAY;
     this.stepI = 0;
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this.wind.gain.setTargetAtTime(night ? 0.05 : 0.07, t, 1);
-    this.water.gain.setTargetAtTime(night ? 0.12 : 0.0, t, 1);
+    this.ambience(1);
   }
 
+  /** The music box: a slow waltz, melody on the glockenspiel and a soft vibraphone underneath. */
   private schedule() {
     const ctx = this.ctx!;
-    if (ctx.state !== 'running') return;
+    if (ctx.state !== 'running' || !this.bufs.glock || !this.bufs.vibes) return;
     if (this.nextT < ctx.currentTime - 0.1) this.nextT = ctx.currentTime + 0.05;
     while (this.nextT < ctx.currentTime + 0.25) {
-      const s = this.score;
+      const s = this.score, t = this.nextT;
       const i = this.stepI % s.mel.length;
       const n = s.mel[i];
-      if (n !== null) this.box(hz(s.base, n), this.nextT, 0.5);
+      // a player's touch: each note a little louder or softer, a hair early or late
+      const human = () => (Math.random() - 0.5) * 2.5;
+      if (n !== null) this.note('glock', s.base + 12 + n, LEVELS.melody + human(), { at: t + Math.random() * 0.012, out: this.music });
       if (i % 3 === 0) {
         const root = s.bass[Math.floor(i / 3) % s.bass.length];
-        this.box(hz(s.base, root - 24), this.nextT, 0.45);
-        this.box(hz(s.base, root - 12 + 7), this.nextT + s.step, 0.18);
-        this.box(hz(s.base, root - 12 + (s === NIGHT ? 3 : 4)), this.nextT + s.step * 2, 0.18);
+        this.note('vibes', s.base - 12 + root, LEVELS.accomp + 2 + human(), { at: t, out: this.music });
+        this.note('vibes', s.base - 12 + root + 7, LEVELS.accomp - 3 + human(), { at: t + s.step, out: this.music });
+        this.note('vibes', s.base - 12 + root + (s === NIGHT ? 3 : 4), LEVELS.accomp - 3 + human(), { at: t + s.step * 2, out: this.music });
       }
       this.nextT += s.step;
       this.stepI++;
     }
   }
 
-  /** One music-box tine: fundamental plus a quickly fading high partial. */
-  private box(f: number, t: number, vol: number, out?: AudioNode) {
-    const ctx = this.ctx!;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
-    g.connect(out ?? this.music);
-    const o1 = ctx.createOscillator();
-    o1.frequency.value = f;
-    o1.connect(g);
-    const g2 = ctx.createGain();
-    g2.gain.setValueAtTime(vol * 0.35, t);
-    g2.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-    g2.connect(out ?? this.music);
-    const o2 = ctx.createOscillator();
-    o2.frequency.value = f * 4.07;
-    o2.connect(g2);
-    for (const o of [o1, o2]) {
-      o.start(t);
-      o.stop(t + 1.7);
-    }
-  }
+  // ------------------------------------------------------------------ the game's sounds
 
-  private burst(t: number, opts: { type: BiquadFilterType; f: number; q?: number; vol: number; dur: number; f2?: number }) {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    const f = ctx.createBiquadFilter();
-    f.type = opts.type;
-    f.frequency.setValueAtTime(opts.f, t);
-    if (opts.f2) f.frequency.exponentialRampToValueAtTime(opts.f2, t + opts.dur);
-    f.Q.value = opts.q ?? 0.8;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(opts.vol, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.001, t + opts.dur);
-    src.connect(f).connect(g).connect(this.sfx);
-    src.start(t, Math.random() * 1.5);
-    src.stop(t + opts.dur + 0.05);
-  }
-
-  private tone(t: number, type: OscillatorType, f1: number, f2: number, vol: number, dur: number) {
-    const ctx = this.ctx!;
-    const o = ctx.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(f1, t);
-    o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(this.sfx);
-    o.start(t);
-    o.stop(t + dur + 0.05);
-  }
-
-  private get now() {
-    return this.ctx ? this.ctx.currentTime : -1;
-  }
-
-  /** Crinkling paper: a cloud of tiny band-passed grains. */
+  /** Paper crinkling (`amount` 0.2 for a nudge, 1 and more for a big rustle). */
   rustle(amount = 1) {
-    const t = this.now;
-    if (t < 0) return;
-    const n = Math.round(10 * amount);
-    for (let i = 0; i < n; i++) {
-      this.burst(t + Math.random() * 0.25 * amount, {
-        type: 'bandpass', f: 1800 + Math.random() * 3800, q: 1.2, vol: 0.12 + Math.random() * 0.18, dur: 0.015 + Math.random() * 0.04,
-      });
-    }
+    this.play('rustle', LEVELS.rustle + 20 * Math.log10(Math.max(0.15, Math.min(amount, 1))), { rate: 0.95 + Math.random() * 0.1, dry: true });
+    if (amount > 1) this.play('rustle', LEVELS.rustle - 4, { at: (this.ctx?.currentTime ?? 0) + 0.12, dry: true });
   }
 
-  /** A crease snapping flat, with a soft card thump. */
+  /** A pop-up crease snapping flat, with a soft card thump. */
   fold(vol = 1) {
-    const t = this.now;
-    if (t < 0) return;
-    this.burst(t, { type: 'highpass', f: 1800, vol: 0.22 * vol, dur: 0.05 });
-    this.tone(t, 'sine', 150, 55, 0.25 * vol, 0.12);
+    this.play('fold', LEVELS.fold + 20 * Math.log10(Math.max(vol, 0.1)), { rate: 0.94 + Math.random() * 0.12 });
   }
 
   pageTurn() {
-    const t = this.now;
-    if (t < 0) return;
-    this.burst(t, { type: 'bandpass', f: 500, f2: 2600, q: 0.6, vol: 0.35, dur: 0.75 });
-    this.rustle(1.4);
-    setTimeout(() => this.fold(0.8), 650);
+    this.play('page', LEVELS.page, { i: 0 });
   }
 
   step(snow = true) {
-    const t = this.now;
-    if (t < 0) return;
-    this.burst(t, { type: 'lowpass', f: 700 + Math.random() * 500, vol: 0.28, dur: 0.07 });
-    if (snow) for (let i = 0; i < 4; i++) this.burst(t + Math.random() * 0.05, { type: 'highpass', f: 3500, vol: 0.05, dur: 0.02 });
+    this.play(snow ? 'step_snow' : 'step_ground', LEVELS.step, { rate: 0.93 + Math.random() * 0.14, dry: true });
   }
 
+  /** A little tune on the glockenspiel; notes are semitones above G5. */
   chime(notes = [0, 4, 7, 12]) {
-    const t = this.now;
-    if (t < 0) return;
-    notes.forEach((n, i) => this.box(hz(784, n), t + i * 0.09, 0.4, this.sfx));
+    const t = this.ctx?.currentTime ?? 0;
+    notes.forEach((n, i) => this.note('glock', 79 + n, LEVELS.chime - i * 0.6, { at: t + i * 0.09 }));
   }
 
+  /** A soft tap at a character's voice pitch (dialogue, and small surprises). */
   blip(pitch: number) {
-    const t = this.now;
-    if (t < 0) return;
-    if (pitch < 200) {
-      this.tone(t, 'sawtooth', pitch * (0.9 + Math.random() * 0.2), pitch * 0.8, 0.07, 0.09);
-    } else {
-      this.tone(t, 'triangle', pitch * (0.92 + Math.random() * 0.16), pitch * 1.05, 0.06, 0.05);
-    }
+    const m = midiOf(pitch * (0.97 + Math.random() * 0.06));
+    const low = pitch < 200, glock = pitch >= 700;
+    this.note(glock ? 'glock' : 'vibes', m, LEVELS.blip - (low ? 10 : glock ? 4 : 0), { len: low ? 0.22 : 0.13 });
   }
 
+  /** Grimfin's grumble. */
   growl() {
-    const t = this.now;
-    if (t < 0) return;
-    const ctx = this.ctx!;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 380;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.45, t + 0.08);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
-    f.connect(g).connect(this.sfx);
-    for (const fr of [55, 58.5, 82]) {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(fr, t);
-      o.frequency.linearRampToValueAtTime(fr * 0.8, t + 1.1);
-      o.connect(f);
-      o.start(t);
-      o.stop(t + 1.2);
-    }
+    this.play('grumble', LEVELS.grumble, { rate: 0.92 + Math.random() * 0.08 });
   }
 
   splash(vol = 1) {
-    const t = this.now;
-    if (t < 0) return;
-    this.burst(t, { type: 'lowpass', f: 4000, f2: 300, vol: 0.5 * vol, dur: 0.6 });
-    for (let i = 0; i < 6; i++) this.tone(t + 0.1 + Math.random() * 0.4, 'sine', 400 + Math.random() * 300, 900 + Math.random() * 500, 0.05 * vol, 0.06);
+    this.play('splash', LEVELS.splash + 20 * Math.log10(Math.max(vol, 0.1)), { rate: 0.9 + Math.random() * 0.2 });
   }
 
+  /** A lantern lit: a rising glockenspiel run in a shimmer of wind chimes. */
   flare() {
-    const t = this.now;
-    if (t < 0) return;
-    [0, 4, 7, 11, 14, 19].forEach((n, i) => this.box(hz(523.25, n), t + i * 0.07, 0.35, this.sfx));
-    this.burst(t, { type: 'bandpass', f: 800, f2: 6000, q: 0.5, vol: 0.25, dur: 1.2 });
+    const t = this.ctx?.currentTime ?? 0;
+    [0, 4, 7, 11, 14, 19].forEach((n, i) => this.note('glock', 84 + n, LEVELS.flare - i * 0.5, { at: t + i * 0.07 }));
+    this.play('shimmer', LEVELS.shimmer);
   }
 
   bump() {
-    const t = this.now;
-    if (t < 0) return;
-    this.tone(t, 'sine', 180, 120, 0.15, 0.1);
+    this.play('fold', LEVELS.bump, { i: 1 + Math.floor(Math.random() * 2), rate: 0.8, dry: true });
   }
-  /** Ice giving way: a few sharp snaps. */
+
+  /** Ice giving way. */
   crack(vol = 1) {
-    const t = this.now;
-    if (t < 0) return;
-    for (let i = 0; i < 3; i++) this.burst(t + i * 0.045, { type: 'highpass', f: 2600 + i * 700, q: 1.2, vol: 0.32 * vol, dur: 0.06 });
+    this.play('crack', LEVELS.crack + 20 * Math.log10(Math.max(vol, 0.1)), { rate: 0.95 + Math.random() * 0.1 });
   }
+
   /** Summer: the slow wash of waves on the beach. */
   setWaves(on: boolean) {
     this.waving = on;
-    if (this.ctx) this.water.gain.setTargetAtTime(on ? 0.1 : 0, this.ctx.currentTime, 1.5);
+    this.ambience();
   }
-  /** An autumn gust: a rising, falling whoosh of air with leaves skittering in it. */
+
+  /** An autumn gust, with leaves skittering in it. */
   gust() {
-    const t = this.now;
-    if (t < 0) return;
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.Q.value = 0.8;
-    f.frequency.setValueAtTime(260, t);
-    f.frequency.exponentialRampToValueAtTime(1300, t + 0.45);
-    f.frequency.exponentialRampToValueAtTime(380, t + 1.1);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.exponentialRampToValueAtTime(0.55, t + 0.35);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
-    src.connect(f).connect(g).connect(this.sfx);
-    src.start(t, Math.random() * 0.5);
-    src.stop(t + 1.25);
-    this.rustle(0.7);
+    this.play('gust', LEVELS.gust, { rate: 0.9 + Math.random() * 0.2, dry: true });
+    this.rustle(0.4);
   }
 
   /** A goose's honk, twice. */
   honk() {
-    const t = this.now;
-    if (t < 0) return;
-    for (const dt of [0, 0.2]) this.tone(t + dt, 'square', 330, 280, 0.035, 0.14);
+    const t = this.ctx?.currentTime ?? 0;
+    this.play('honk', LEVELS.honk);
+    this.play('honk', LEVELS.honk - 2, { at: t + 0.42, rate: 1.06 });
   }
 
-  /** Winter: the blizzard's howl rises over the usual breeze (0 = calm). */
+  /** Winter: the blizzard's howl over the usual breeze (0 = calm). */
   setBlizzard(k: number) {
     this.blizzarding = k;
-    if (this.ctx) this.wind.gain.setTargetAtTime(0.07 + 0.16 * k, this.ctx.currentTime, 1.2);
+    this.ambience(1.2);
   }
 
   /** A marker bell ringing out in the snow: `pan` is left (-1) to right (1), `vol` falls off with distance. */
   bell(pan: number, vol = 1) {
-    const t = this.now;
-    if (t < 0) return;
-    const ctx = this.ctx!;
-    const p = ctx.createStereoPanner();
-    p.pan.value = Math.max(-1, Math.min(1, pan));
-    const g = this.gain(0.5 * vol, p);
-    p.connect(this.sfx);
-    // a bell: a bright strike and a few inharmonic partials that ring on
-    for (const [f, v, d] of [[1046.5, 0.35, 2.2], [2510, 0.12, 1.1], [3140, 0.08, 0.7], [523.25, 0.18, 2.6]] as const) {
-      const o = ctx.createOscillator();
-      o.frequency.value = f;
-      const e = ctx.createGain();
-      e.gain.setValueAtTime(0, t);
-      e.gain.linearRampToValueAtTime(v, t + 0.005);
-      e.gain.exponentialRampToValueAtTime(0.001, t + d);
-      o.connect(e).connect(g);
-      o.start(t);
-      o.stop(t + d + 0.05);
-    }
+    this.note('chime', 96, LEVELS.bell + 20 * Math.log10(Math.max(vol, 0.05)), { pan });
   }
 
   /** Spring rain: a soft hiss that comes and goes. */
   setRain(on: boolean) {
     this.raining = on;
-    if (this.ctx) this.rain.gain.setTargetAtTime(on ? 0.05 : 0, this.ctx.currentTime, 1.5);
+    this.ambience();
   }
 }

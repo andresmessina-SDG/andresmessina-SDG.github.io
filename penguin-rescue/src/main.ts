@@ -19,6 +19,7 @@ const adaptive = params.get('quality') !== 'high';
 let maxDpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
 // Book Two has its own title card and ending.
 if (BOOK === 2) {
+  document.documentElement.classList.add('book2');
   const relabel = (sel: string, k: string) => ((document.querySelector(sel) as HTMLElement).dataset.i18n = k);
   relabel('#title .kicker', 'kicker2');
   relabel('#title h1', 'title2');

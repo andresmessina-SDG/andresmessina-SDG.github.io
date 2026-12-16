@@ -19,6 +19,12 @@
     --ink-soft: #7a634c;
     --edge: rgba(90, 65, 40, 0.28);
     --accent: #c8413b;
+    --cloth: #23395c;
+    --gold: #c49a45;
+    --corner-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23c49a45' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M5 31 C5 14 14 5 31 5'/%3E%3Cpath d='M31 5 c4 0 5.5 4 2.5 5.5 c-2 1 -3.5 -1 -2 -2.5'/%3E%3Cpath d='M5 31 c0 4 4 5.5 5.5 2.5 c1 -2 -1 -3.5 -2.5 -2'/%3E%3Cpath d='M11.5 21 C11.5 15.5 15.5 11.5 21 11.5'/%3E%3C/g%3E%3Cpath d='M11 11 q7.5 0.5 8.5 8.5 q-7.5 -0.5 -8.5 -8.5z' fill='%23c49a45'/%3E%3Ccircle cx='24.5' cy='9' r='1.3' fill='%23c49a45'/%3E%3Ccircle cx='9' cy='24.5' r='1.3' fill='%23c49a45'/%3E%3C/svg%3E");
+    --corner-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg transform='matrix(-1 0 0 1 40 0)'%3E%3Cg fill='none' stroke='%23c49a45' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M5 31 C5 14 14 5 31 5'/%3E%3Cpath d='M31 5 c4 0 5.5 4 2.5 5.5 c-2 1 -3.5 -1 -2 -2.5'/%3E%3Cpath d='M5 31 c0 4 4 5.5 5.5 2.5 c1 -2 -1 -3.5 -2.5 -2'/%3E%3Cpath d='M11.5 21 C11.5 15.5 15.5 11.5 21 11.5'/%3E%3C/g%3E%3Cpath d='M11 11 q7.5 0.5 8.5 8.5 q-7.5 -0.5 -8.5 -8.5z' fill='%23c49a45'/%3E%3Ccircle cx='24.5' cy='9' r='1.3' fill='%23c49a45'/%3E%3Ccircle cx='9' cy='24.5' r='1.3' fill='%23c49a45'/%3E%3C/g%3E%3C/svg%3E");
+    --corner-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg transform='matrix(1 0 0 -1 0 40)'%3E%3Cg fill='none' stroke='%23c49a45' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M5 31 C5 14 14 5 31 5'/%3E%3Cpath d='M31 5 c4 0 5.5 4 2.5 5.5 c-2 1 -3.5 -1 -2 -2.5'/%3E%3Cpath d='M5 31 c0 4 4 5.5 5.5 2.5 c1 -2 -1 -3.5 -2.5 -2'/%3E%3Cpath d='M11.5 21 C11.5 15.5 15.5 11.5 21 11.5'/%3E%3C/g%3E%3Cpath d='M11 11 q7.5 0.5 8.5 8.5 q-7.5 -0.5 -8.5 -8.5z' fill='%23c49a45'/%3E%3Ccircle cx='24.5' cy='9' r='1.3' fill='%23c49a45'/%3E%3Ccircle cx='9' cy='24.5' r='1.3' fill='%23c49a45'/%3E%3C/g%3E%3C/svg%3E");
+    --corner-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg transform='matrix(-1 0 0 -1 40 40)'%3E%3Cg fill='none' stroke='%23c49a45' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M5 31 C5 14 14 5 31 5'/%3E%3Cpath d='M31 5 c4 0 5.5 4 2.5 5.5 c-2 1 -3.5 -1 -2 -2.5'/%3E%3Cpath d='M5 31 c0 4 4 5.5 5.5 2.5 c1 -2 -1 -3.5 -2.5 -2'/%3E%3Cpath d='M11.5 21 C11.5 15.5 15.5 11.5 21 11.5'/%3E%3C/g%3E%3Cpath d='M11 11 q7.5 0.5 8.5 8.5 q-7.5 -0.5 -8.5 -8.5z' fill='%23c49a45'/%3E%3Ccircle cx='24.5' cy='9' r='1.3' fill='%23c49a45'/%3E%3Ccircle cx='9' cy='24.5' r='1.3' fill='%23c49a45'/%3E%3C/g%3E%3C/svg%3E");
     --shadow: 0 2px 0 rgba(90, 65, 40, 0.18), 0 8px 22px rgba(20, 10, 0, 0.35);
     --top: max(14px, env(safe-area-inset-top));
     --right: max(16px, env(safe-area-inset-right));
@@ -26,6 +32,8 @@
     --left: max(16px, env(safe-area-inset-left));
     font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   }
+  /* Book Two's cover is teal cloth */
+  .book2 { --cloth: #295e6e; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; height: 100%; overflow: hidden; background: #1d140e; color: var(--ink);
@@ -308,7 +316,6 @@
   .btn:focus-visible { outline: 3px solid #f2b441; outline-offset: 2px; }
   .btn.small { font-size: 16px; padding: 8px 16px; }
   .starts { display: flex; flex-wrap: wrap; gap: 10px 12px; justify-content: center; align-items: center; }
-  #otherBook:not([hidden]) { display: block; margin: 14px auto 0; }
   #continue small { display: block; font-size: 13px; font-style: italic; opacity: .9; margin-top: 1px; }
   .btn.alt { background: #6b5a48; box-shadow: 0 2px 0 #4a3d30, 0 6px 14px rgba(0,0,0,.2); font-size: 16px; padding: 8px 16px; }
   .btn.small + .btn.small { background: #6b5a48; box-shadow: 0 2px 0 #4a3d30, 0 6px 14px rgba(0,0,0,.2); }
@@ -327,6 +334,60 @@
     #title .card { margin: auto auto auto max(24px, calc(26vw - 230px)); }
   }
   .kicker { font-style: italic; color: var(--ink-soft); font-size: 15px !important; margin-bottom: 4px !important; }
+
+  /* The title and end cards: a keepsake card to go with the book, cream laid paper in a gold rule
+     with corner flourishes, and buttons in the book's own cloth (navy for Book One, teal for Two). */
+  .keepsake {
+    position: relative; isolation: isolate; padding: 34px 40px 26px; border: 0; border-radius: 3px;
+    background:
+      radial-gradient(ellipse at 50% 40%, rgba(255,253,246,.9), rgba(246,236,214,0) 70%),
+      repeating-linear-gradient(90deg, rgba(140,110,60,.035) 0 1px, transparent 1px 6px),
+      linear-gradient(#fcf7ec, #f4ead6);
+    box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 3px 0 rgba(90,65,40,.16), 0 14px 34px rgba(20,10,0,.42);
+  }
+  .keepsake::before, .keepsake::after { content: ""; position: absolute; pointer-events: none; z-index: -1; }
+  .keepsake::before {
+    inset: 9px; border: 1.5px solid var(--gold);
+    box-shadow: inset 0 0 0 3px rgba(252,247,236,.9), inset 0 0 0 4px rgba(196,154,69,.55);
+  }
+  .keepsake::after {
+    inset: 5px;
+    background:
+      var(--corner-tl) top left / 40px no-repeat, var(--corner-tr) top right / 40px no-repeat,
+      var(--corner-bl) bottom left / 40px no-repeat, var(--corner-br) bottom right / 40px no-repeat;
+  }
+  .keepsake h1 { color: var(--cloth); letter-spacing: .005em; text-shadow: 0 1px 0 rgba(255,255,255,.7); }
+  .keepsake .kicker { color: #9a7a3c; }
+  .keepsake .langs { border-color: rgba(196,154,69,.6); border-radius: 20px; }
+  .keepsake .langs button { padding: 5px 15px; }
+  .keepsake .langs button[aria-pressed="true"] { background: var(--cloth); color: #f6e7bd; }
+  .keepsake .gentle input { accent-color: var(--cloth); }
+  .keepsake .starts { gap: 10px; margin-top: 4px; }
+  .keepsake .btn {
+    font-size: 19px; padding: 11px 26px 12px; border-radius: 4px; color: #f6e2a8; letter-spacing: .02em;
+    background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.035) 0 2px, transparent 2px 4px),
+      linear-gradient(color-mix(in srgb, var(--cloth) 88%, white), var(--cloth));
+    box-shadow: inset 0 0 0 3px var(--cloth), inset 0 0 0 4px rgba(226,190,110,.75), 0 2px 0 rgba(0,0,0,.25), 0 6px 14px rgba(0,0,0,.25);
+    text-shadow: 0 1px 0 rgba(0,0,0,.35);
+  }
+  /* the main button takes its own line; the quieter ones sit under it as paper tabs */
+  .keepsake .starts > .btn:not(.alt) { width: min(100%, 330px); margin-inline: calc((100% - min(100%, 330px)) / 2); }
+  .keepsake .btn.alt {
+    font-size: 16px; padding: 7px 18px 8px; color: var(--ink); text-shadow: none; background: #fffaf0;
+    box-shadow: inset 0 0 0 1px rgba(196,154,69,.8), 0 1px 0 rgba(90,65,40,.18), 0 3px 8px rgba(20,10,0,.12);
+  }
+  .keepsake .btn.alt:hover { background: #fff; }
+  .keepsake #continue small { color: #f2e6c6; }
+  .keepsake .rule { display: flex; align-items: center; gap: 10px; margin: 18px 24px 4px; color: var(--gold); font-size: 12px; }
+  .keepsake .rule::before, .keepsake .rule::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+  .link {
+    font: inherit; font-size: 16px; font-style: italic; color: var(--cloth); background: none; border: 0; cursor: pointer;
+    padding: 4px 8px; text-decoration: underline; text-decoration-color: rgba(196,154,69,.7); text-underline-offset: 4px;
+  }
+  .link:hover { text-decoration-color: var(--cloth); }
+  .link:focus-visible { outline: 3px solid #f2b441; outline-offset: 2px; border-radius: 3px; }
+  #otherBook:not([hidden]) { display: block; margin: 0 auto; }
   .help { font-size: 13px !important; color: var(--ink-soft); margin: 16px 0 0 !important; }
   .rotate { display: none; font-size: 14px !important; color: var(--accent); font-style: italic; margin: 12px 0 0 !important; }
   @media (orientation: portrait) and (pointer: coarse) { .rotate { display: block; } }
@@ -339,9 +400,16 @@
   .langs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
   .langs button:focus-visible { outline: 3px solid #f2b441; outline-offset: -3px; }
   /* the dedication, and (once Book Two is finished) the way back to Andy's note */
-  .dedication { margin: 0 0 12px !important; font-style: italic; font-size: 16px !important; color: #2f8f83; letter-spacing: .02em; }
-  .dedication .heart { color: #e58fa8; font-style: normal; }
-  .dedication.open { cursor: pointer; text-decoration: underline dotted rgba(47,143,131,.5); text-underline-offset: 4px; }
+  .dedication { margin: 2px 0 14px !important; font-size: 16px !important; line-height: 1 !important; }
+  .dedication .ribbon {
+    display: inline-block; padding: 6px 26px 7px; font-style: italic; letter-spacing: .03em; color: #fdf7ea;
+    background: linear-gradient(#36a093, #2a8578); box-shadow: 0 2px 4px rgba(20,60,55,.25);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%, 10px 50%);
+  }
+  .dedication .heart { color: #f6b8c8; font-style: normal; font-size: 13px; }
+  .dedication.open { cursor: pointer; }
+  .dedication.open .ribbon { transition: transform .15s; }
+  .dedication.open:hover .ribbon { transform: translateY(-1px) scale(1.03); }
   .dedication.open:focus-visible { outline: 3px solid #f2b441; outline-offset: 3px; }
   #letter .card {
     max-width: 470px; padding: 34px 40px 26px; transform: rotate(0.8deg);
@@ -519,11 +587,11 @@
 </div>
 
 <div id="title" class="overlay">
-  <div class="card">
+  <div class="card keepsake">
     <div class="langs" role="group" data-i18n-label="a:lang">
       <button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="ru" aria-pressed="false" lang="ru">Русский</button>
     </div>
-    <p id="dedication" class="dedication"><span data-i18n="dedication">For Eolin</span> <span class="heart" aria-hidden="true">♡</span></p>
+    <p id="dedication" class="dedication"><span class="ribbon"><span data-i18n="dedication">For Eolin</span> <span class="heart" aria-hidden="true">♥</span></span></p>
     <p class="kicker" data-i18n="kicker">A pop-up book adventure</p>
     <h1 data-i18n="title">The Penguin Rescue</h1>
     <p data-i18n="blurb">Two penguins need your help. Their friend Tuck has been carried off by Grimfin, the meanest orca on the page.</p>
@@ -534,14 +602,15 @@
       <button id="scrapbook" class="btn alt" data-i18n="tabBook" hidden>Scrapbook</button>
       <button id="back" class="btn alt" data-i18n="back" hidden>Back</button>
     </div>
-    <button id="otherBook" class="btn alt small" data-i18n="toBook2">Book Two: A Year on the Page →</button>
+    <div class="rule" aria-hidden="true"><span>✦</span></div>
+    <button id="otherBook" class="link" data-i18n="toBook2">Book Two: A Year on the Page →</button>
     <p class="rotate" data-i18n="rotate">Tip: turn your phone sideways for a bigger book.</p>
     <p class="help" data-i18n-html="help">Click or tap to walk, talk or push · Arrow keys or WASD work too<br>Space to continue or wait a turn · L to cover the lantern · F to toss a fish · M for sound</p>
   </div>
 </div>
 
 <div id="end" class="overlay" hidden>
-  <div class="card">
+  <div class="card keepsake">
     <p class="kicker" data-i18n="endKicker">and they all waddled happily ever after</p>
     <h1 data-i18n="end">The End</h1>
     <p data-i18n="endText">Tuck is home, Grimfin has a brand-new scarf, and the lantern is still glowing.</p>
