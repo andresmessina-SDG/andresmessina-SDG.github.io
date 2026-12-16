@@ -28,6 +28,7 @@ export class Sound {
   private rain!: GainNode;
   private raining = false;
   private waving = false;
+  private blizzarding = 0;
   private noise!: AudioBuffer;
   private nextT = 0;
   private stepI = 0;
@@ -54,7 +55,7 @@ export class Sound {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
-    this.wind = this.ambient(420, 0.6, 0.09, 0.07);
+    this.wind = this.ambient(420, 0.6, 0.09, 0.07 + 0.16 * this.blizzarding);
     this.water = this.ambient(380, 1.4, 0.23, this.waving ? 0.1 : 0);
     this.rain = this.ambient(2600, 0.7, 0.07, this.raining ? 0.05 : 0);
     this.nextT = ctx.currentTime + 0.4;
@@ -321,6 +322,35 @@ export class Sound {
     const t = this.now;
     if (t < 0) return;
     for (const dt of [0, 0.2]) this.tone(t + dt, 'square', 330, 280, 0.035, 0.14);
+  }
+
+  /** Winter: the blizzard's howl rises over the usual breeze (0 = calm). */
+  setBlizzard(k: number) {
+    this.blizzarding = k;
+    if (this.ctx) this.wind.gain.setTargetAtTime(0.07 + 0.16 * k, this.ctx.currentTime, 1.2);
+  }
+
+  /** A marker bell ringing out in the snow: `pan` is left (-1) to right (1), `vol` falls off with distance. */
+  bell(pan: number, vol = 1) {
+    const t = this.now;
+    if (t < 0) return;
+    const ctx = this.ctx!;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    const g = this.gain(0.5 * vol, p);
+    p.connect(this.sfx);
+    // a bell: a bright strike and a few inharmonic partials that ring on
+    for (const [f, v, d] of [[1046.5, 0.35, 2.2], [2510, 0.12, 1.1], [3140, 0.08, 0.7], [523.25, 0.18, 2.6]] as const) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f;
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(0, t);
+      e.gain.linearRampToValueAtTime(v, t + 0.005);
+      e.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(e).connect(g);
+      o.start(t);
+      o.stop(t + d + 0.05);
+    }
   }
 
   /** Spring rain: a soft hiss that comes and goes. */

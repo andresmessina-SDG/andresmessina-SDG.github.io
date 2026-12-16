@@ -37,11 +37,14 @@
 //   $  lake water: freezes into slick ice     )  the channel: freezes too, unless a lit lantern is near
 //   !  a lantern post (light it)              @  the snowy owl    ]  Mama Lemming
 //   {  a tuft of cotton grass                 [  the owl's star chart    X  the owl's hill
+// Book Two, winter (chapter ten). A whiteout hides the page except right around you:
+//   |  a marker bell (ring it)                 0  a ball of Auntie Puffin's wool
+//   k  a fox kit hiding in the snow            X  the festival gate (opens when every bell rings)
 import type { Cell, Lane } from './rules';
 
 export type { Cell };
 
-export type ChapterId = 'shore' | 'glacier' | 'cove' | 'fog' | 'party' | 'spring' | 'summer' | 'autumn' | 'frost';
+export type ChapterId = 'shore' | 'glacier' | 'cove' | 'fog' | 'party' | 'spring' | 'summer' | 'autumn' | 'frost' | 'winter';
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn' | 'frost';
 
 export interface LevelDef {
@@ -80,6 +83,12 @@ export interface LevelDef {
   wind?: { start: number; grim: Cell; farewell: Cell };
   /** First frost: the hole Grimfin keeps open by paddling round and round (it never freezes). */
   frost?: { grim: Cell };
+  /**
+   * Winter: where Grimfin waits at the start and where he comes in to the harbour for the festival,
+   * where Pip, Pebble and Tuck start in line behind you, and the festival: the tree, where you stand,
+   * and a place for each guest (in the order the festival calls them).
+   */
+  winter?: { grim: Cell; harbour: Cell; line: Cell[]; tree: Cell; stand: Cell; gather: Cell[] };
 }
 
 const ALL: LevelDef[] = [
@@ -335,6 +344,44 @@ const ALL: LevelDef[] = [
       '~~~~~~~~~~~~~~~~~~~~~~~~',
     ],
     frost: { grim: [14, 7] },
+  },
+  {
+    id: 'winter',
+    book: 2,
+    season: 'winter',
+    title: 'Chapter Ten · Winter · The Blizzard Homecoming',
+    titleRu: 'Глава десятая · Зима · Домой сквозь метель',
+    night: false,
+    mode: 'walk',
+    water: '~o',
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~*.Y..^.Y#Y#Y#..Y....I.~',
+      '~...|...Y__+__..#......~',
+      '~0.^..Y.Y_#___|.^.....~~',
+      '~....^...___#_..Y.....~~',
+      '~Y..Y..^#____#..#.....~~',
+      '~.F.....Y__#__..Y......~',
+      '~..Y....YY^^Y#..#Y^X^Y#~',
+      '~....^..#..0.Y..~......~',
+      '~..P..U.Y.Y.....~0Y..k*~',
+      '~Y.....Y^k..#..K~...|..~',
+      '~~~..k..#.*..Y..~.#..Y.~',
+      '~~~~..^*Y..^...Y~...^..~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    winter: {
+      grim: [2, 11],
+      harbour: [22, 4],
+      line: [[2, 9], [1, 9], [1, 8]],
+      tree: [19, 3],
+      stand: [19, 5],
+      // pip, pebble, tuck, puffin, fox, three kits, bobble, walrus, eider, hare, crab, ptarmigan, owl, lemming
+      gather: [
+        [18, 4], [18, 3], [20, 4], [17, 3], [20, 3], [17, 5], [21, 5], [21, 3],
+        [17, 2], [21, 2], [18, 2], [17, 4], [18, 5], [21, 4], [20, 2], [20, 5],
+      ],
+    },
   },
 ];
 

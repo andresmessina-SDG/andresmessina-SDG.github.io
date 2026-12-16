@@ -3,7 +3,7 @@
 A living document. We add to it as we decide things, and keep a log of what was decided and why
 at the bottom. Nothing here is built yet unless it says so.
 
-**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two has Spring (Chapter Six), Summer (Chapter Seven), Autumn (Chapter Eight) and First Frost (Chapter Nine). Next: Winter. Star unlocks (outfits) are planned in 3.6, not built.
+**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two is finished too: Spring, Summer, Autumn, First Frost and Winter (Chapters Six to Ten), ending at the winter festival. Still to add: the dedication page. Star unlocks (outfits) are planned in 3.6, not built.
 
 ---
 
@@ -308,6 +308,22 @@ reuse an existing verb, and does it look like paper?
   chapter is short, well guided, and mostly a celebration.
 - **Finale:** a winter festival where everyone from both books comes. Grimfin is the guest
   of honour. The year's snapshots hang on a string as a scrapbook spread.
+- *As built:* map in `levels.ts` (`winter`). The whiteout is a canvas sheet floating above the
+  figures, with a clear patch round you and round every rung bell (holes shifted for the camera
+  angle), and a layer of snow streaks racing across it. Pip, Pebble and Tuck walk in a line
+  behind you, along your trail (saved in the undo snapshot). Three bells (`|`) lead home: the next
+  one shows a note over the snow and rings now and then, panned from where it is. Ringing one
+  brings friends from the year out of the snow for a line each (the eider, hare, crab,
+  ptarmigan, owl and lemming, with babies if you helped them). One frozen pond to slide across,
+  and one block to push into the inlet as a floe. The festival gate (`X`) opens once all three
+  bells ring. The fold-out became a gatefold backdrop that rises behind the festival ground and
+  swings open: bunting, "Winter Festival", and the scrapbook photos from each chapter pegged on a
+  string (a heart where one is missing). The blizzard clears to dusk, the tree lights up, and every
+  guest from both books gathers, with the camera fitted to the whole party. Grimfin comes into the
+  harbour as guest of honour and you welcome him. Side quests: three balls of wool for Auntie Puffin
+  (knitted into Grimfin's scarf at the festival: long with all three, short with fewer) and Mama
+  Fox's three kits again. Five stars. A map checker found everything reachable and no trap states;
+  a mid-chapter save replays exactly.
 
 ### 3.5 Alternatives we considered (keep for later)
 - Spring: deep mud that takes two turns to wade through.
@@ -397,4 +413,5 @@ Paper stars will unlock outfits as well as stickers. The idea, to settle before 
 | 2026-12-15 | Book Two's end card no longer says the next page is "still being drawn": "Until the next page" | A gift should feel finished |
 | 2026-12-15 | Autumn: the wind turns like a clock, gusts carry you over gullies, the lost gosling rides in your hood | Clock order makes gusts readable without a big forecast UI; carrying Fluff avoids a follower that the wind would also have to push |
 | 2026-12-15 | First Frost: the lake freezes ring by ring, lit lantern posts keep the channel open, and Grimfin is the one stuck in the ice | Keeps Grimfin's trouble-then-forgiveness thread; the boat twist would have needed the sailing mode in a night level |
+| 2026-12-16 | Winter: bells you follow by sound through a whiteout; the fold-out became a gatefold photo backdrop at the festival; wool for Grimfin's scarf | Hearing the way is gentler than a maze in fog; the backdrop pays off the scrapbook photos she took all year |
 | 2026-12-15 | Blender figures for Mama Goose, Fluff, the ptarmigan, the snowy owl and Mama Lemming; every Book Two character is now a baked figure | Asked for; props stay drawn paper, as in Book One |

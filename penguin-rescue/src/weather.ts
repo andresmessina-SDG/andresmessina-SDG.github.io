@@ -69,6 +69,8 @@ export class Snow {
   private colors: Float32Array;
   /** A gust's push, fading away: falling leaves race downwind for a moment. */
   private wind = new THREE.Vector2();
+  /** 0..1: how hard the winter blizzard blows (driving, slanting snow). */
+  private blizzard = 0;
 
   constructor(scene: THREE.Scene, count = 700) {
     const geo = new THREE.BufferGeometry();
@@ -135,6 +137,13 @@ export class Snow {
     this.setNight(this.night);
   }
 
+  /** Winter: from a gentle snowfall (0) to a driving blizzard (1). */
+  setBlizzard(k: number) {
+    if (k === this.blizzard) return;
+    this.blizzard = k;
+    if (!this.rain && !this.leaves) this.mat.size = 0.11 + 0.04 * k;
+  }
+
   /** A gust blows this way across the page. */
   gust(dx: number, dz: number) {
     this.wind.set(dx * 9, dz * 9);
@@ -145,10 +154,10 @@ export class Snow {
     const { x: bx, y: by, z: bz } = this.box;
     // showers come and go
     if (this.rain) this.mat.opacity = 0.6 * Math.min(1, Math.max(0.15, 0.6 + Math.sin(t * 0.21) * 0.7));
-    const fall = this.rain ? 9 : this.leaves ? 0.8 : 1;
+    const fall = this.rain ? 9 : this.leaves ? 0.8 : 1 + this.blizzard * 1.4;
     // a gust dies away over a second or so; leaves always drift a little in the breeze
     this.wind.multiplyScalar(Math.exp(-dt * 1.6));
-    const wx = (this.leaves ? 0.35 : 0) + this.wind.x, wz = this.wind.y;
+    const wx = (this.leaves ? 0.35 : 0) + this.blizzard * 3.4 + this.wind.x, wz = this.blizzard * 0.6 + this.wind.y;
     for (let i = 0; i < this.seed.length; i++) {
       const s = this.seed[i];
       const flutter = this.leaves ? 5 : 1;

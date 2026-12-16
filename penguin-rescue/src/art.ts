@@ -670,10 +670,10 @@ export function puffin() {
   return c;
 }
 
-export function yarn() {
+export function yarn(color = '#c8413b') {
   const c = makeCanvas(150, 150);
   const g = ctx2d(c);
-  layer(g, () => circ(g, 75, 78, 58, '#c8413b'), 1.4);
+  layer(g, () => circ(g, 75, 78, 58, color), 1.4);
   g.strokeStyle = 'rgba(255,220,210,0.55)';
   g.lineWidth = 3;
   for (let i = 0; i < 6; i++) {
@@ -681,7 +681,7 @@ export function yarn() {
     g.ellipse(75, 78, 56, 18 + i * 7, -0.6 + i * 0.25, 0, Math.PI * 2);
     g.stroke();
   }
-  g.strokeStyle = '#c8413b';
+  g.strokeStyle = color;
   g.lineWidth = 4;
   g.beginPath();
   g.moveTo(120, 112);
@@ -2374,6 +2374,246 @@ export function aurora(seed: number) {
     grd.addColorStop(1, 'rgba(230,120,200,0)');
     g.fillStyle = grd;
     g.fillRect(x, top, 4 + r() * 5, base - top + 30);
+  }
+  return c;
+}
+
+// ---------------------------------------------------------------- Book Two: winter
+
+/** Her colours for the festival: teal, sky blue, ice blue, and warm gold for the lantern light. */
+export const WINTER = ['#2f8f83', '#7cc4e0', '#bfe3f0', '#f2c86a'];
+
+/** A marker post with a brass bell on one arm and a little teal paper lantern on the other. */
+export function bellPost(lit: boolean) {
+  const c = makeCanvas(200, 320);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#6b4a2e';
+    g.fillRect(92, 60, 16, 258);
+    g.fillRect(70, 300, 60, 16);
+    g.fillRect(30, 60, 140, 12);
+  }, 1.2);
+  // snow along the arm and on the post's foot
+  ell(g, 100, 58, 74, 7, 0, '#f6f9fb');
+  ell(g, 100, 300, 34, 6, 0, '#f6f9fb');
+  // the bell
+  layer(g, () => {
+    g.strokeStyle = '#4a3a2a'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(52, 72); g.lineTo(52, 86); g.stroke();
+    g.fillStyle = '#d9a63a';
+    g.beginPath();
+    g.moveTo(34, 128); g.quadraticCurveTo(36, 86, 52, 84); g.quadraticCurveTo(68, 86, 70, 128);
+    g.closePath(); g.fill();
+    ell(g, 52, 128, 22, 6, 0, '#b8862a');
+    circ(g, 52, 136, 6, '#8a6420');
+  }, 1);
+  g.fillStyle = 'rgba(255,255,255,0.4)';
+  g.fillRect(42, 94, 5, 24);
+  // the lantern
+  layer(g, () => {
+    g.strokeStyle = '#4a3a2a'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(148, 72); g.lineTo(148, 84); g.stroke();
+    poly(g, [132, 92, 164, 92, 158, 84, 138, 84], '#2f8f83');
+    g.fillStyle = lit ? '#ffd98a' : '#4a6070';
+    g.beginPath(); g.roundRect(130, 92, 36, 42, 8); g.fill();
+    g.fillStyle = '#2f8f83';
+    g.fillRect(130, 132, 36, 7);
+    g.fillRect(146, 92, 4, 40);
+  });
+  if (lit) {
+    // a warm halo round the glass
+    const halo = g.createRadialGradient(148, 112, 6, 148, 112, 40);
+    halo.addColorStop(0, 'rgba(255,220,140,0.55)');
+    halo.addColorStop(1, 'rgba(255,220,140,0)');
+    g.fillStyle = halo;
+    g.fillRect(108, 72, 80, 80);
+    ell(g, 148, 112, 7, 11, 0, '#fff6d8');
+  }
+  return c;
+}
+
+/** A cream speech bubble with a gold note in it: a bell ringing somewhere in the snow. */
+export function bellNote() {
+  const c = makeCanvas(120, 130);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#fffaf0';
+    g.beginPath();
+    g.ellipse(60, 54, 50, 48, 0, 0, TAU);
+    g.moveTo(44, 94); g.lineTo(38, 126); g.lineTo(68, 98);
+    g.fill();
+  }, 1.4);
+  layer(g, () => {
+    ell(g, 48, 78, 15, 11, -0.4, '#c98f1e');
+    g.fillStyle = '#c98f1e';
+    g.fillRect(58, 22, 7, 58);
+    g.beginPath();
+    g.moveTo(65, 22); g.quadraticCurveTo(92, 34, 84, 62); g.quadraticCurveTo(82, 44, 65, 40);
+    g.fill();
+  }, 0.6);
+  return c;
+}
+
+/** The long striped scarf Auntie Puffin knits for the guest of honour. */
+export function longScarf() {
+  const c = makeCanvas(300, 170);
+  const g = ctx2d(c);
+  const stripes = [WINTER[0], WINTER[1], '#f4f1ea', WINTER[2]];
+  layer(g, () => {
+    g.save();
+    g.beginPath();
+    g.roundRect(10, 20, 280, 40, 20);
+    g.rect(190, 40, 42, 112);
+    g.clip();
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = stripes[i % stripes.length];
+      g.fillRect(10 + i * 20, 20, 20, 40);
+    }
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = stripes[(i + 1) % stripes.length];
+      g.fillRect(190, 60 + i * 16, 42, 16);
+    }
+    g.restore();
+  }, 1.3);
+  // knitted stitches
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
+  for (let i = 0; i < 26; i++) {
+    g.beginPath(); g.moveTo(16 + i * 10.5, 30); g.lineTo(21 + i * 10.5, 40); g.lineTo(26 + i * 10.5, 30); g.stroke();
+  }
+  g.strokeStyle = WINTER[0]; g.lineWidth = 4;
+  g.beginPath();
+  for (let i = 0; i < 6; i++) { g.moveTo(194 + i * 7, 152); g.lineTo(192 + i * 7, 166); }
+  g.stroke();
+  return c;
+}
+
+/** The festival tree: a snowy pine hung with little paper lanterns and seashells, a star on top. */
+export function festivalTree() {
+  const c = makeCanvas(260, 400);
+  const g = ctx2d(c);
+  g.drawImage(pine(42, 'full'), 0, 40, 260, 390);
+  const r = mulberry(7);
+  // a garland of tiny lanterns, swinging down each tier
+  for (let i = 0; i < 4; i++) {
+    const y = 120 + i * 70, w = 50 + i * 26;
+    g.strokeStyle = 'rgba(90,70,50,0.6)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(130 - w, y); g.quadraticCurveTo(130, y + 26, 130 + w, y); g.stroke();
+    const n = 3 + i;
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = 130 - w + t * w * 2, yy = y + 4 * t * (1 - t) * 13 + 4;
+      layer(g, () => {
+        g.fillStyle = WINTER[(k + i) % 3];
+        g.beginPath(); g.roundRect(x - 8, yy, 16, 20, 5); g.fill();
+      }, 0.5);
+      ell(g, x, yy + 10, 3.5, 6, 0, '#fff3c4');
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const s = shell(i % 2 ? '#f4a9b8' : '#f6d9c8');
+    g.drawImage(s, 70 + r() * 110, 150 + i * 36 + r() * 10, 30, 30);
+  }
+  layer(g, () => g.drawImage(star(), 98, 0, 64, 64), 1.2);
+  return c;
+}
+
+/** A jar of the ptarmigan's lingonberry jam, with a gingham lid. */
+export function jamJar() {
+  const c = makeCanvas(120, 150);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = 'rgba(220,235,245,0.9)';
+    g.beginPath(); g.roundRect(22, 40, 76, 100, 16); g.fill();
+    g.fillStyle = '#b8283a';
+    g.beginPath(); g.roundRect(28, 60, 64, 74, 12); g.fill();
+  }, 1.2);
+  layer(g, () => {
+    poly(g, [14, 44, 106, 44, 96, 22, 24, 22], WINTER[0]);
+  }, 0.8);
+  g.fillStyle = 'rgba(255,255,255,0.5)';
+  for (let i = 0; i < 5; i++) g.fillRect(24 + i * 16, 24, 8, 18);
+  g.fillStyle = '#fffaf0';
+  g.fillRect(38, 82, 44, 26);
+  for (const [x, y] of [[50, 95], [60, 92], [70, 96]]) circ(g, x, y, 5, '#d63a4a');
+  g.fillStyle = 'rgba(255,255,255,0.45)';
+  g.fillRect(30, 48, 6, 70);
+  return c;
+}
+
+/**
+ * The festival backdrop that folds out behind the party: bunting along the top, a string of paper
+ * lanterns, and the year's photos pegged on a line. `photos` are the scrapbook snapshots (null for a
+ * page with no photo yet), `captions` their season names. Drawn again as each photo loads.
+ */
+export function festivalBackdrop(c: HTMLCanvasElement, photos: (HTMLImageElement | null)[], captions: string[], banner: string) {
+  const W = c.width, H = c.height;
+  const g = ctx2d(c);
+  g.clearRect(0, 0, W, H);
+  // cream card with a soft teal wash toward the bottom
+  const grd = g.createLinearGradient(0, 0, 0, H);
+  grd.addColorStop(0, '#f8f1e4');
+  grd.addColorStop(1, '#dcecef');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(47,143,131,0.5)'; g.lineWidth = 6;
+  g.strokeRect(14, 14, W - 28, H - 28);
+  // little snowflakes printed on the card
+  const r = mulberry(11);
+  g.fillStyle = 'rgba(124,196,224,0.35)';
+  for (let i = 0; i < 70; i++) {
+    const x = r() * W, y = r() * H, s = 3 + r() * 4;
+    g.beginPath();
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; g.moveTo(x, y); g.lineTo(x + Math.cos(a) * s * 2, y + Math.sin(a) * s * 2); }
+    g.strokeStyle = 'rgba(124,196,224,0.35)'; g.lineWidth = 1.5; g.stroke();
+  }
+  // bunting
+  g.strokeStyle = '#8a6a4a'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(20, 40); g.quadraticCurveTo(W / 2, 110, W - 20, 40); g.stroke();
+  for (let i = 0; i < 22; i++) {
+    const t = (i + 0.5) / 22, x = 20 + t * (W - 40), y = 40 + 4 * t * (1 - t) * 35;
+    layer(g, () => poly(g, [x - 24, y - 2, x + 24, y - 2, x, y + 60], [WINTER[0], WINTER[1], '#f4f1ea', WINTER[2], '#e58fb0'][i % 5]), 0.7);
+  }
+  // the banner
+  g.font = 'bold 64px Georgia, serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(45,28,12,0.25)';
+  g.fillText(banner, W / 2 + 3, 158 + 4);
+  g.fillStyle = WINTER[0];
+  g.fillText(banner, W / 2, 158);
+  // the photo line, with a paper print pegged on for each season
+  const n = photos.length, lineY = 230;
+  g.strokeStyle = '#8a6a4a'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(30, lineY); g.quadraticCurveTo(W / 2, lineY + 50, W - 30, lineY); g.stroke();
+  const pw = 270, ph = 210, gap = (W - 60 - n * pw) / (n + 1);
+  photos.forEach((img, i) => {
+    const x = 30 + gap + i * (pw + gap), t = (x + pw / 2 - 30) / (W - 60), y = lineY + 4 * t * (1 - t) * 25;
+    const tilt = (i % 2 ? 1 : -1) * 0.04;
+    g.save();
+    g.translate(x + pw / 2, y);
+    g.rotate(tilt);
+    layer(g, () => { g.fillStyle = '#fffdf8'; g.fillRect(-pw / 2, 6, pw, ph); }, 1.4);
+    if (img) g.drawImage(img, -pw / 2 + 14, 20, pw - 28, (pw - 28) * 0.625);
+    else {
+      g.fillStyle = '#e7eef2';
+      g.fillRect(-pw / 2 + 14, 20, pw - 28, (pw - 28) * 0.625);
+      g.drawImage(heart('#e58fb0'), -24, 50, 48, 48);
+    }
+    g.fillStyle = '#4a3a2a';
+    g.font = 'italic 26px Georgia, serif';
+    g.fillText(captions[i], 0, 20 + (pw - 28) * 0.625 + 26);
+    // a little wooden peg
+    layer(g, () => { g.fillStyle = '#c99a5e'; g.fillRect(-7, -6, 14, 30); }, 0.6);
+    g.restore();
+  });
+  // paper lanterns hanging along the bottom
+  for (let i = 0; i < 9; i++) {
+    const x = 90 + i * ((W - 180) / 8), y = H - 110 + (i % 2) * 14;
+    g.strokeStyle = 'rgba(90,70,50,0.6)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x, H - 150); g.lineTo(x, y); g.stroke();
+    layer(g, () => ell(g, x, y + 30, 26, 32, 0, WINTER[i % 3]), 0.9);
+    ell(g, x, y + 30, 12, 18, 0, 'rgba(255,240,190,0.85)');
+    g.fillStyle = '#4a3a2a';
+    g.fillRect(x - 12, y - 4, 24, 6);
+    g.fillRect(x - 12, y + 60, 24, 6);
   }
   return c;
 }

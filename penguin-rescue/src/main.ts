@@ -82,6 +82,7 @@ function setSeasonLight(season: string) {
   DAY.hemi = winter ? 0.62 : 0.55;
   setNight(night);
 }
+let blizzard = 0;
 function setNight(k: number) {
   night = k;
   hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, k);
@@ -101,7 +102,8 @@ const ui = new UI(sound);
 // keep their flat cutout. Only load the cast used by the active book.
 const modelUrls = import.meta.glob<string>('../models/baked/*.glb', { query: '?url', import: 'default', eager: true });
 const BOOK_MODELS = BOOK === 2
-  ? new Set(['hero', 'pip', 'pebble', 'tuck', 'grimfin', 'crab', 'eider', 'fluff', 'goose', 'hare', 'lemming', 'owl', 'ptarmigan'])
+  // Book Two's winter festival brings back Book One's friends
+  ? new Set(['hero', 'pip', 'pebble', 'tuck', 'grimfin', 'crab', 'eider', 'fluff', 'goose', 'hare', 'lemming', 'owl', 'ptarmigan', 'bobble', 'fox', 'kit', 'puffin', 'walrusSpecs'])
   : new Set(['hero', 'pip', 'pebble', 'tuck', 'tuckSad', 'grimfin', 'bobble', 'fox', 'kit', 'puffin', 'walrus', 'walrusSpecs']);
 const ART_NAME: Record<string, string> = { grimfin: 'orca' };
 const models: Record<string, THREE.Object3D> = {};
@@ -349,6 +351,12 @@ function frame(now: number) {
   if (!renderer.shadowMap.autoUpdate && frameNo++ % 2 === 0) renderer.shadowMap.needsUpdate = true;
   game.update(t);
   if (game.dawn > 0) setNight(1 - game.dawn);
+  else if (game.dusk > 0) setNight(game.dusk);
+  if (game.blizzard !== blizzard) {
+    blizzard = game.blizzard;
+    snow.setBlizzard(blizzard);
+    sound.setBlizzard(blizzard);
+  }
 
   const p = game.focusPoint;
   const follow = game.player.visible && !game.camWide;
@@ -415,7 +423,7 @@ function validMid(m: Mid | undefined, chapter: number): Mid | undefined {
 }
 const ITEMS = new Set([
   'lantern', 'boat', 'yarn', 'ball', 'fish', 'specs', 'present', 'bucket', 'whelk',
-  'eggs', 'shells', 'kite', 'lingon', 'tuft', 'chart', 'bunting', 'berries',
+  'eggs', 'shells', 'kite', 'lingon', 'tuft', 'chart', 'bunting', 'berries', 'wool',
 ]);
 function loadProgress(): Progress | null {
   try {
