@@ -475,6 +475,33 @@ if (replayAt >= 0) {
   scrapBtn.hidden = false;
   scrapBtn.addEventListener('click', () => ui.openJournal('book', true));
 }
+// Andy's letter comes after the Book Two finale; from then on the dedication opens it again.
+const letter = document.getElementById('letter')!;
+function showLetter() {
+  letter.hidden = false;
+  const ok = document.getElementById('letterOk')!;
+  ok.focus();
+  return new Promise<void>((r) => ok.addEventListener('click', () => {
+    letter.hidden = true;
+    r();
+  }, { once: true }));
+}
+const dedication = document.getElementById('dedication')!;
+if (loadScrapbook().winter) {
+  dedication.classList.add('open');
+  dedication.tabIndex = 0;
+  dedication.setAttribute('role', 'button');
+  const label = () => dedication.setAttribute('aria-label', t('letterOpen'));
+  label();
+  onLang(label);
+  dedication.addEventListener('click', () => showLetter());
+  dedication.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      showLetter();
+    }
+  });
+}
 // The other book: Book Two from Book One's title card, and back again.
 const otherBook = document.getElementById('otherBook')!;
 otherBook.hidden = replayAt >= 0;
@@ -710,6 +737,7 @@ async function run() {
     (st.missed.length
       ? tr(`. Still to do next time: ${st.missed.join(', ')}.`, `. В следующий раз: ${st.missed.join(', ')}.`)
       : tr('. Every single one. Hooray!', '. Все до единого. Ура!'));
+  if (BOOK === 2) await showLetter();
   document.getElementById('end')!.hidden = false;
 }
 document.getElementById('again')!.addEventListener('click', () => location.reload());

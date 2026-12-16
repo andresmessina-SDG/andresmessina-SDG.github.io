@@ -64,6 +64,9 @@ const T: Record<string, [string, string]> = {
     'Тук дома, у Гримфина новый шарф, а фонарик всё ещё светится.',
   ],
   again: ['Read it again', 'Прочитать ещё раз'],
+  dedication: ['For Eolin', 'Для Eolin'],
+  letterOk: ['Close the letter', 'Закрыть письмо'],
+  letterOpen: ['A letter for you', 'Письмо для тебя'],
   // Book Two
   kicker2: ['The Penguin Rescue · Book Two', 'Спасение пингвина · Книга вторая'],
   title2: ['A Year on the Page', 'Год на странице'],

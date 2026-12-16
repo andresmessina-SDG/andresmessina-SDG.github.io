@@ -3,7 +3,7 @@
 A living document. We add to it as we decide things, and keep a log of what was decided and why
 at the bottom. Nothing here is built yet unless it says so.
 
-**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two is finished too: Spring, Summer, Autumn, First Frost and Winter (Chapters Six to Ten), ending at the winter festival. Still to add: the dedication page. Star unlocks (outfits) are planned in 3.6, not built.
+**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two is finished too: Spring, Summer, Autumn, First Frost and Winter (Chapters Six to Ten), ending at the winter festival. Both title cards carry the dedication "For Eolin", and Andy's letter appears after the Book Two finale (the dedication reopens it from then on). Star unlocks (outfits) are planned in 3.6, not built.
 
 ---
 
@@ -413,5 +413,6 @@ Paper stars will unlock outfits as well as stickers. The idea, to settle before 
 | 2026-12-15 | Book Two's end card no longer says the next page is "still being drawn": "Until the next page" | A gift should feel finished |
 | 2026-12-15 | Autumn: the wind turns like a clock, gusts carry you over gullies, the lost gosling rides in your hood | Clock order makes gusts readable without a big forecast UI; carrying Fluff avoids a follower that the wind would also have to push |
 | 2026-12-15 | First Frost: the lake freezes ring by ring, lit lantern posts keep the channel open, and Grimfin is the one stuck in the ice | Keeps Grimfin's trouble-then-forgiveness thread; the boat twist would have needed the sailing mode in a night level |
+| 2026-12-16 | Dedication "For Eolin" (Latin script in Russian too) and Andy's note in his own English words, shown before Book Two's end card | His words and spelling, as he wrote them |
 | 2026-12-16 | Winter: bells you follow by sound through a whiteout; the fold-out became a gatefold photo backdrop at the festival; wool for Grimfin's scarf | Hearing the way is gentler than a maze in fog; the backdrop pays off the scrapbook photos she took all year |
 | 2026-12-15 | Blender figures for Mama Goose, Fluff, the ptarmigan, the snowy owl and Mama Lemming; every Book Two character is now a baked figure | Asked for; props stay drawn paper, as in Book One |

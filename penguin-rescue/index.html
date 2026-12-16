@@ -338,6 +338,19 @@
   .langs button + button { border-left: 1px solid var(--edge); }
   .langs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
   .langs button:focus-visible { outline: 3px solid #f2b441; outline-offset: -3px; }
+  /* the dedication, and (once Book Two is finished) the way back to Andy's note */
+  .dedication { margin: 0 0 12px !important; font-style: italic; font-size: 16px !important; color: #2f8f83; letter-spacing: .02em; }
+  .dedication .heart { color: #e58fa8; font-style: normal; }
+  .dedication.open { cursor: pointer; text-decoration: underline dotted rgba(47,143,131,.5); text-underline-offset: 4px; }
+  .dedication.open:focus-visible { outline: 3px solid #f2b441; outline-offset: 3px; }
+  #letter .card {
+    max-width: 470px; padding: 34px 40px 26px; transform: rotate(0.8deg);
+    background: linear-gradient(#fbf6ea, #f6efdf); border-top: 6px solid #7cc4e0;
+  }
+  #letter .kicker { color: #2f8f83; }
+  #letter .note { font-size: 21px !important; line-height: 1.55 !important; margin: 14px 0 18px !important; text-wrap: balance; }
+  #letter .sign { font-style: italic; font-size: 19px !important; text-align: right; margin: 0 6px 22px !important; }
+  #letter .flourish { font-size: 18px !important; color: #e58fa8; margin: 0 0 6px !important; letter-spacing: .5em; }
   .gentle { display: block; margin: 0 0 16px; font-size: 16px; cursor: pointer; }
   .gentle input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; accent-color: var(--accent); }
   .gentle .note { color: var(--ink-soft); font-style: italic; font-size: 14px; }
@@ -510,6 +523,7 @@
     <div class="langs" role="group" data-i18n-label="a:lang">
       <button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="ru" aria-pressed="false" lang="ru">Русский</button>
     </div>
+    <p id="dedication" class="dedication"><span data-i18n="dedication">For Eolin</span> <span class="heart" aria-hidden="true">♡</span></p>
     <p class="kicker" data-i18n="kicker">A pop-up book adventure</p>
     <h1 data-i18n="title">The Penguin Rescue</h1>
     <p data-i18n="blurb">Two penguins need your help. Their friend Tuck has been carried off by Grimfin, the meanest orca on the page.</p>
@@ -533,6 +547,16 @@
     <p data-i18n="endText">Tuck is home, Grimfin has a brand-new scarf, and the lantern is still glowing.</p>
     <p id="stats" class="help"></p>
     <button id="again" class="btn" data-i18n="again">Read it again</button>
+  </div>
+</div>
+
+<div id="letter" class="overlay" hidden>
+  <div class="card" role="dialog" aria-labelledby="letterNote">
+    <p class="flourish" aria-hidden="true">♥ ♥ ♥</p>
+    <p class="kicker" data-i18n="dedication">For Eolin</p>
+    <p id="letterNote" class="note" lang="en">To my dear, cozy, cute, penguin‑loving wife: this is for your amusement and your smiles.</p>
+    <p class="sign" lang="en">— your Andy</p>
+    <button id="letterOk" class="btn" data-i18n="letterOk">Close the letter</button>
   </div>
 </div>
 
