@@ -28,6 +28,7 @@ export class Sound {
   private rain!: GainNode;
   private raining = false;
   private waving = false;
+  private blizzarding = 0;
   private noise!: AudioBuffer;
   private nextT = 0;
   private stepI = 0;
@@ -54,7 +55,7 @@ export class Sound {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
-    this.wind = this.ambient(420, 0.6, 0.09, 0.07);
+    this.wind = this.ambient(420, 0.6, 0.09, 0.07 + 0.16 * this.blizzarding);
     this.water = this.ambient(380, 1.4, 0.23, this.waving ? 0.1 : 0);
     this.rain = this.ambient(2600, 0.7, 0.07, this.raining ? 0.05 : 0);
     this.nextT = ctx.currentTime + 0.4;
@@ -93,7 +94,10 @@ export class Sound {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+    if (this.ctx) {
+      if (!m && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+    }
   }
 
   setNight(night: boolean) {
@@ -107,6 +111,8 @@ export class Sound {
 
   private schedule() {
     const ctx = this.ctx!;
+    if (ctx.state !== 'running') return;
+    if (this.nextT < ctx.currentTime - 0.1) this.nextT = ctx.currentTime + 0.05;
     while (this.nextT < ctx.currentTime + 0.25) {
       const s = this.score;
       const i = this.stepI % s.mel.length;
@@ -288,6 +294,65 @@ export class Sound {
     this.waving = on;
     if (this.ctx) this.water.gain.setTargetAtTime(on ? 0.1 : 0, this.ctx.currentTime, 1.5);
   }
+  /** An autumn gust: a rising, falling whoosh of air with leaves skittering in it. */
+  gust() {
+    const t = this.now;
+    if (t < 0) return;
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(260, t);
+    f.frequency.exponentialRampToValueAtTime(1300, t + 0.45);
+    f.frequency.exponentialRampToValueAtTime(380, t + 1.1);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.55, t + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    src.connect(f).connect(g).connect(this.sfx);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + 1.25);
+    this.rustle(0.7);
+  }
+
+  /** A goose's honk, twice. */
+  honk() {
+    const t = this.now;
+    if (t < 0) return;
+    for (const dt of [0, 0.2]) this.tone(t + dt, 'square', 330, 280, 0.035, 0.14);
+  }
+
+  /** Winter: the blizzard's howl rises over the usual breeze (0 = calm). */
+  setBlizzard(k: number) {
+    this.blizzarding = k;
+    if (this.ctx) this.wind.gain.setTargetAtTime(0.07 + 0.16 * k, this.ctx.currentTime, 1.2);
+  }
+
+  /** A marker bell ringing out in the snow: `pan` is left (-1) to right (1), `vol` falls off with distance. */
+  bell(pan: number, vol = 1) {
+    const t = this.now;
+    if (t < 0) return;
+    const ctx = this.ctx!;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    const g = this.gain(0.5 * vol, p);
+    p.connect(this.sfx);
+    // a bell: a bright strike and a few inharmonic partials that ring on
+    for (const [f, v, d] of [[1046.5, 0.35, 2.2], [2510, 0.12, 1.1], [3140, 0.08, 0.7], [523.25, 0.18, 2.6]] as const) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f;
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(0, t);
+      e.gain.linearRampToValueAtTime(v, t + 0.005);
+      e.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(e).connect(g);
+      o.start(t);
+      o.stop(t + d + 0.05);
+    }
+  }
+
   /** Spring rain: a soft hiss that comes and goes. */
   setRain(on: boolean) {
     this.raining = on;

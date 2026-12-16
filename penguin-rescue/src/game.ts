@@ -2,16 +2,17 @@
 import * as THREE from 'three';
 import { tween, wait, setFast, easeOutBack, easeInOut, easeOut, easeIn, linear, type Ease } from './tween';
 import * as A from './art';
-import { makeCutout, useModel, modelPortraits, standee, paperMat, tileGeometry, rand, pick, canvasTex, makeCanvas, ctx2d, paperCanvas, mulberry } from './paper';
+import { makeCutout, useModel, modelPortraits, standee, paperMat, tileGeometry, rand, pick, canvasTex, makeCanvas, ctx2d, paperCanvas, mulberry, disposeObject } from './paper';
 import { LEVELS, type LevelDef, type Cell, type ChapterId } from './levels';
 import { buildTerrain, cellMask, LAND_Y, ICE } from './terrain';
 import {
   buildPath, orcaStep, sightCells, farLaneBefore, manhattan, same, SAFE_RADIUS, TIDE, tideAt, tideLevel, TIDAL,
+  WIND, GUST_EVERY, SHELTER, gustTo, FROST_EVERY, frostLevel, frostRings, isFrozen,
   type OrcaPath, type OrcaState, type TurnWorld,
 } from './rules';
 import type { Sound } from './audio';
 import type { UI, Speaker, Line, Quest, Journal, JournalSide, JournalPage } from './ui';
-import { tr, t, touch, hops, fishes } from './i18n';
+import { tr, t, touch, hops, fishes, pl } from './i18n';
 import { loadScrapbook, type Page } from './scrapbook';
 
 export type { Cell };
@@ -19,7 +20,7 @@ export const COLS = LEVELS[0].map[0].length;
 export const ROWS = LEVELS[0].map.length;
 export const toWorld = (x: number, z: number, y = 0) => new THREE.Vector3(x - (COLS - 1) / 2, y, z - (ROWS - 1) / 2);
 const key = (c: Cell) => `${c[0]},${c[1]}`;
-const WALK = new Set(['.', 'P', 'S', 'D', 'o', '*', 'b', '%', '_', '+', 'e', 'X', 'n', ':', ';', ',']);
+const WALK = new Set(['.', 'P', 'S', 'D', 'o', '*', 'b', '%', '_', '+', 'e', 'X', 'n', ':', ';', ',', '-', 'a', 'R', '{', '[', '0']);
 /** Spring's thin ice (with or without a star on it): it holds you once. */
 const THIN = ':;';
 const SAIL = new Set(['~', 'c', '*', 'G', 'P']);
@@ -32,12 +33,33 @@ const FOG_PX = 40;
 // Art used over and over (hearts, speech bubbles) is drawn once.
 const artCache = new Map<string, HTMLCanvasElement>();
 const cachedArt = (k: string, make: () => HTMLCanvasElement) => artCache.get(k) ?? artCache.set(k, make()).get(k)!;
+/** Side-quest things that belong to one chapter: never carried over the page, or into its save. */
+const CHAPTER_ITEMS = new Set(['eggs', 'shells', 'kite', 'lingon', 'tuft', 'chart', 'bunting', 'berries', 'wool']);
+/** Winter: how high the whiteout floats over the page, and how far a ground point seems to shift toward
+ *  the reader at that height (the camera looks down at about 48°), so a hole in it sits over the right cell. */
+const WHITE_Y = 1.0;
+const WHITE_SHIFT = WHITE_Y * (0.67 / 0.74);
+const flatMatCache = new WeakMap<HTMLCanvasElement, THREE.MeshStandardMaterial>();
+const flatGeoCache = new Map<string, THREE.PlaneGeometry>();
 /** Art lying flat on the page, `size` cells across. */
 function makeFlat(art: HTMLCanvasElement, size: number) {
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(size, (size * art.height) / art.width).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ map: canvasTex(art), alphaTest: 0.5, roughness: 0.9 }),
-  );
+  let mat = flatMatCache.get(art);
+  if (!mat) {
+    const tex = canvasTex(art);
+    tex.userData.shared = true;
+    mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.9 });
+    mat.userData.shared = true;
+    flatMatCache.set(art, mat);
+  }
+  const h = (size * art.height) / art.width;
+  const gk = `${size.toFixed(4)}x${h.toFixed(4)}`;
+  let geo = flatGeoCache.get(gk);
+  if (!geo) {
+    geo = new THREE.PlaneGeometry(size, h).rotateX(-Math.PI / 2);
+    geo.userData.shared = true;
+    flatGeoCache.set(gk, geo);
+  }
+  const m = new THREE.Mesh(geo, mat);
   m.receiveShadow = true;
   return m;
 }
@@ -131,6 +153,42 @@ const ALL_SIDE: SideDef[] = [
     desc: ['Tuck wants three pretty shells for the castle windows. They wash up on the sandbars and the seabed.', 'Туку нужны три красивые ракушки для окошек замка. Их выносит на отмели и на морское дно.'],
     reward: ['shell windows, shared with everyone', 'окошки из ракушек — для всех'],
   },
+  {
+    id: 'kite', chapter: 'autumn', giver: 'pip',
+    title: ["Pip's kite", 'Воздушный змей Пипа'],
+    desc: ['A gust snatched Pip\'s paper kite and dropped it on a rock in the middle of the gully.', 'Порыв ветра вырвал у Пипа бумажного змея и уронил его на скалу посреди оврага.'],
+    reward: ['a kite to fly at the winter festival', 'змей, который полетит на зимнем празднике'],
+  },
+  {
+    id: 'lingon', chapter: 'autumn', giver: 'ptarmigan',
+    title: ["The ptarmigan's lingonberries", 'Брусника куропатки'],
+    desc: ['The wind scattered the lingonberries she picked for winter. Find three sprigs.', 'Ветер раскидал бруснику, которую она собрала на зиму. Найди три веточки.'],
+    reward: ['a jar of lingonberry jam for the festival', 'баночка брусничного варенья к празднику'],
+  },
+  {
+    id: 'nest', chapter: 'frost', giver: 'lemming',
+    title: ["The lemmings' winter nest", 'Зимнее гнёздышко леммингов'],
+    desc: ['Mama Lemming needs three tufts of soft cotton grass to line the nest before the snow. They grow on the little islands.', 'Маме-леммингу нужно три пучка мягкой пушицы, чтобы выстелить гнёздышко до снега. Пушица растёт на островках.'],
+    reward: ['a warm nest, and four sleepy pups', 'тёплое гнёздышко и четверо сонных малышей'],
+  },
+  {
+    id: 'chart', chapter: 'frost', giver: 'owl',
+    title: ["The owl's star chart", 'Звёздная карта совы'],
+    desc: ['The wind blew her star chart onto an island in the middle of the lake.', 'Ветер унёс её звёздную карту на островок посреди озера.'],
+    reward: ['the names of the stars, told on the hill', 'имена звёзд, рассказанные на холме'],
+  },
+  {
+    id: 'scarf', chapter: 'winter', giver: 'puffin',
+    title: ["A scarf for the guest of honour", 'Шарф для почётного гостя'],
+    desc: ["Auntie Puffin is knitting Grimfin a festival scarf, but the blizzard blew three balls of her wool away.", 'Тётушка Тупик вяжет Гримфину праздничный шарф, но метель унесла три её клубка.'],
+    reward: ['the longest, cosiest scarf on the page', 'самый длинный и уютный шарф на всей странице'],
+  },
+  {
+    id: 'snowkits', chapter: 'winter', giver: 'fox',
+    title: ['Lost in the snow', 'Потерялись в снегу'],
+    desc: ["Mama Fox's three kits ran off to play in the blizzard. Look for a fluffy tail poking out of the snow!", 'Трое лисят Мамы Лисы убежали играть в метель. Ищи, где из снега торчит пушистый хвостик!'],
+    reward: ['three kits home in time for the festival', 'трое лисят дома как раз к празднику'],
+  },
 ];
 /** This book's side quests. */
 const SIDE = ALL_SIDE.filter((d) => LEVELS.some((l) => l.id === d.chapter));
@@ -144,6 +202,9 @@ const SUMMARY: Record<ChapterId, Pair> = {
   party: ['Everyone came to the party. Even Grimfin.', 'На праздник пришли все. Даже Гримфин.'],
   spring: ['You dammed the meltwater streams, forgave Grimfin, and found the first flower of spring.', 'Ручьи перекрыты, Гримфин прощён, и первый весенний цветок найден.'],
   summer: ['Grimfin washed the sandcastle away, said sorry, and helped build it grander than before.', 'Гримфин смыл песочный замок, попросил прощения и помог построить новый — ещё лучше.'],
+  frost: ['You lit the lanterns, kept the channel open for Grimfin, and watched the northern lights.', 'Ты зажгла фонари, не дала протоке замёрзнуть, и Гримфин выплыл. А потом все смотрели на северное сияние.'],
+  winter: ['You rang the bells through the blizzard, and everyone came home for the winter festival.', 'Ты звонила в колокольчики сквозь метель, и все вернулись домой на зимний праздник.'],
+  autumn: ["Grimfin's spout frightened little Fluff away. You rode the wind to find her and waved the geese goodbye.", 'Фонтан Гримфина напугал малышку Пушинку. Ты долетела до неё на ветру и помахала гусям на прощание.'],
 };
 
 /**
@@ -178,6 +239,12 @@ export interface Progress {
   /** Book Two: friends helped in spring, for the homecoming. */
   eider?: boolean;
   hare?: boolean;
+  crab?: boolean;
+  shells?: boolean;
+  kite?: boolean;
+  lingon?: boolean;
+  nest?: boolean;
+  chart?: boolean;
   mid?: Mid;
 }
 
@@ -212,6 +279,13 @@ interface Turn {
   /** Summer: how far the tide has turned, and the last spot the tide can't reach. */
   tide: number;
   safe: Cell;
+  /** Autumn: moves until the next gust, and how many have blown. */
+  wind: [number, number];
+  /** First frost: moves so far (the frost ring follows from it), and the lanterns lit. */
+  frost: number;
+  lit: string[];
+  /** Winter: the squares Pip, Pebble and Tuck are walking on behind you. */
+  trail: Cell[];
 }
 
 /** A meltwater stream: dam its source and every cell below runs dry, showing stepping stones. */
@@ -262,6 +336,14 @@ interface Level {
   ripples: THREE.Mesh[];
   /** Summer: the cut-paper sand the tide covers: sandbars, and the seabed. */
   tideSand: { bar: THREE.Mesh | null; bed: THREE.Mesh | null; v: number };
+  /** Autumn: leaf markers on the cells sheltered from each wind direction, and where the next gust would take you. */
+  shelter: THREE.Group[];
+  gustMark: THREE.Mesh | null;
+  /** First frost: each lake cell's ring, its ice plate and the dashed outline shown just before it freezes. */
+  frostRing: number[][];
+  ice: Map<string, { cell: Cell; ch: string; plate: THREE.Object3D; outline: THREE.Object3D; frozen: boolean }>;
+  lamps: Map<string, { cell: Cell; pv: THREE.Group; lit: boolean; light: THREE.PointLight }>;
+  auroras: THREE.Mesh[];
   thick: Map<string, THREE.Object3D>;
   streams: Stream[];
 }
@@ -280,6 +362,7 @@ export class Game {
   private gazeMat: THREE.MeshBasicMaterial;
   private prints: { mesh: THREE.Mesh; born: number }[] = [];
   private printMat: THREE.MeshBasicMaterial;
+  private printGeo: THREE.PlaneGeometry;
   private follower: THREE.Group | null = null;
   pos: Cell = [0, 0];
   inv = new Set<string>();
@@ -333,6 +416,19 @@ export class Game {
   private shellsGiven = 0;
   shellsHelped = false;
   private castleBuilt = false;
+  // autumn
+  private gustIn = GUST_EVERY;
+  private gusts = 0;
+  /** A gust nudged you one cell while walking: the walk carries on from there. */
+  private nudged = false;
+  private rodeGust = false;
+  private kiteMet = false;
+  kiteHelped = false;
+  private ptarmiganMet = false;
+  private lingonFound = 0;
+  private lingonGiven = 0;
+  lingonHelped = false;
+  private fluffCarried = false;
   /** Everything done this chapter, for the save. */
   moves: Move[] = [];
   private replaying = false;
@@ -362,6 +458,44 @@ export class Game {
   private S: Record<string, Speaker>;
   private chat = 0;
   private now = 0;
+  /** Autumn: a gust blows this way (for the falling leaves). */
+  onGust: (d: Cell) => void = () => {};
+  private windCardUrl = '';
+  private fluffRide: THREE.Object3D | null = null;
+  private farewellDone = false;
+  private windTold = false;
+  // first frost
+  private frostTurn = 0;
+  /** The step being taken begins a new move (a slide's later squares don't count as moves). */
+  private freshMove = true;
+  private frostLantern: THREE.Object3D | null = null;
+  private owlMet = false;
+  chartHelped = false;
+  private nestMet = false;
+  private tuftsFound = 0;
+  private tuftsGiven = 0;
+  nestHelped = false;
+  private grimFree = false;
+  private auroraGlow = 0;
+  // winter
+  /** Pip, Pebble and Tuck walking in a line behind you through the blizzard, and the squares you just left. */
+  private line: THREE.Group[] = [];
+  private trail: Cell[] = [];
+  private bellsRung = 0;
+  private woolFound = 0;
+  private woolGiven = 0;
+  scarfHelped = false;
+  private puffinWinterMet = false;
+  /** The whiteout: the snow-cloud canvas (with its unchanging pattern) floating over the page. */
+  private white: { ctx: CanvasRenderingContext2D; base: HTMLCanvasElement; tex: THREE.CanvasTexture; mesh: THREE.Mesh; streaks: THREE.Mesh } | null = null;
+  private bellNotes: THREE.Group[] = [];
+  private nextBellAt = 0;
+  /** 0..1, read by the page: how hard the blizzard blows, and how far evening has fallen. */
+  blizzard = 0;
+  dusk = 0;
+  /** Where the camera looks instead of at you, and what it keeps in view (the festival). */
+  focusAt: THREE.Vector3 | null = null;
+  private festPts: THREE.Vector3[] = [];
   /** Called when the lantern is covered or uncovered, so the HUD button can follow. */
   onLantern: (covered: boolean) => void = () => {};
 
@@ -384,6 +518,11 @@ export class Game {
       eider: A.eider(),
       hare: A.hare(),
       crab: A.crab(),
+      goose: A.goose(),
+      fluff: A.gosling(),
+      ptarmigan: A.ptarmigan(),
+      owl: A.owl(),
+      lemming: A.lemming(),
     };
     for (const [k, m] of Object.entries(models)) if (this.art[k]) useModel(this.art[k], m);
     // dialogue portraits: the baked figure where there is one, else the drawn cutout
@@ -404,6 +543,11 @@ export class Game {
       eider: sp('Mama Eider', 'Мама Гага', face('eider'), 640),
       hare: sp('Hare', 'Зайчиха', face('hare'), 1020),
       crab: sp('Hermit crab', 'Рак-отшельник', face('crab'), 900),
+      goose: sp('Mama Goose', 'Мама Гусыня', face('goose'), 380),
+      fluff: sp('Fluff', 'Пушинка', face('fluff'), 1250),
+      ptarmigan: sp('Ptarmigan', 'Куропатка', face('ptarmigan'), 820),
+      owl: sp('Snowy Owl', 'Белая сова', face('owl'), 480),
+      lemming: sp('Mama Lemming', 'Мама-лемминг', face('lemming'), 1100),
     };
     this.icons = {
       lantern: A.lantern().toDataURL(),
@@ -419,6 +563,11 @@ export class Game {
       bucket: A.bucket2().toDataURL(),
       whelk: A.whelk().toDataURL(),
       shells: A.shell().toDataURL(),
+      kite: A.kite().toDataURL(),
+      lingon: A.lingonberry().toDataURL(),
+      tuft: A.cottonGrass().toDataURL(),
+      chart: A.starChart().toDataURL(),
+      wool: A.yarn(A.WINTER[0]).toDataURL(),
     };
     this.refreshInventory();
 
@@ -470,17 +619,23 @@ export class Game {
     }
 
     // Little footprints left in the snow.
-    this.printMat = new THREE.MeshBasicMaterial({ map: canvasTex(A.footprint()), transparent: true, depthWrite: false });
+    const printTex = canvasTex(A.footprint());
+    printTex.userData.shared = true;
+    this.printMat = new THREE.MeshBasicMaterial({ map: printTex, transparent: true, depthWrite: false });
+    this.printGeo = new THREE.PlaneGeometry(0.28, 0.28).rotateX(-Math.PI / 2);
+    this.printGeo.userData.shared = true;
   }
 
   /** World-space point the camera and tilt-shift should follow. */
   get focusPoint() {
-    return this.player.position;
+    return this.focusAt ?? this.player.position;
   }
 
   /** What the camera should also keep in view: Grimfin and his look-out squares while he is close.
    *  Only the camera reads this, so it may look at what the render loop shows. */
   get threats(): THREE.Vector3[] {
+    // the festival: keep the whole party in view
+    if (this.festPts.length) return this.festPts;
     const L = this.level;
     const pv = L?.ready && L.def.orca && this.orca.pos && !this.camWide ? L.actors.get('orca') : undefined;
     if (!pv?.visible) return (this.leaning = false), [];
@@ -523,6 +678,12 @@ export class Game {
       case 'burrow': done = this.hareHelped; met = this.hareMet; break;
       case 'crab': done = this.crabHelped; met = this.crabMet || this.inv.has('whelk'); break;
       case 'shells': done = this.shellsHelped; met = this.shellsMet || this.shellsFound > 0; progress = [this.shellsFound, 3]; break;
+      case 'kite': done = this.kiteHelped; met = this.kiteMet || this.inv.has('kite'); break;
+      case 'nest': done = this.nestHelped; met = this.nestMet || this.tuftsFound > 0; progress = [this.tuftsFound, 3]; break;
+      case 'chart': done = this.chartHelped; met = this.owlMet || this.inv.has('chart'); break;
+      case 'scarf': done = this.scarfHelped; met = this.puffinWinterMet || this.woolFound > 0; progress = [this.woolFound, 3]; break;
+      case 'snowkits': done = this.foxHelped; met = this.foxMet || this.kitsFound > 0; progress = [this.kitsFound, 3]; break;
+      case 'lingon': done = this.lingonHelped; met = this.ptarmiganMet || this.lingonFound > 0; progress = [this.lingonFound, 3]; break;
     }
     const at = LEVELS.findIndex((l) => l.id === d.chapter);
     const state = done ? 'done' : at < this.chapterIndex ? 'missed' : met && at === this.chapterIndex ? 'active' : 'locked';
@@ -623,7 +784,10 @@ export class Game {
         h.position.y = y0 + k * 1.3;
         h.position.x = x0 + Math.sin(k * 7 + ph) * 0.12;
         h.scale.setScalar(Math.max(0.001, k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85));
-      }, linear, i * 70).then(() => this.scene.remove(h));
+      }, linear, i * 70).then(() => {
+        this.scene.remove(h);
+        disposeObject(h);
+      });
     }
   }
 
@@ -635,13 +799,16 @@ export class Game {
     tween(300, (k) => b.scale.setScalar(Math.max(0.001, k)), easeOutBack)
       .then(() => wait(900))
       .then(() => tween(200, (k) => b.scale.setScalar(Math.max(0.001, 1 - k)), easeIn))
-      .then(() => this.scene.remove(b));
+      .then(() => {
+        this.scene.remove(b);
+        disposeObject(b);
+      });
   }
 
   private footprint(c: Cell) {
     const L = this.level!;
     if (L.def.night || L.def.mode !== 'walk' || 'o:;,'.includes(L.grid[c[1]][c[0]]) || TIDAL[L.grid[c[1]][c[0]]] || this.isIce(c)) return;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.28).rotateX(-Math.PI / 2), this.printMat.clone());
+    const m = new THREE.Mesh(this.printGeo, this.printMat.clone());
     m.position.copy(toWorld(c[0], c[1], LAND_Y + 0.004));
     m.rotation.y = (rand() - 0.5) * 0.5;
     L.root.add(m);
@@ -649,6 +816,7 @@ export class Game {
     if (this.prints.length > 40) {
       const old = this.prints.shift()!;
       old.mesh.parent?.remove(old.mesh);
+      (old.mesh.material as THREE.Material).dispose();
     }
   }
 
@@ -704,7 +872,8 @@ export class Game {
     return pv;
   }
 
-  private tent(L: Level, c: Cell, color: string, delay: number) {
+  private tent(L: Level, c: Cell, color: string, delay: number, snow?: 'day' | 'night') {
+    if (snow) return this.snowHill(L, c, snow === 'night', delay);
     const w = 0.78, len = 0.6, d = 0.78;
     const theta = Math.acos(w / 2 / len);
     const mat = paperMat(color).clone();
@@ -729,6 +898,23 @@ export class Game {
       g.visible = k > 0.02;
       a.rotation.z = theta * k;
       b.rotation.z = -theta * k;
+    });
+  }
+
+  /** A snow hill: two cut-paper drifts, back to front, that pop up one after another. */
+  private snowHill(L: Level, c: Cell, night: boolean, delay: number) {
+    const base = toWorld(c[0], c[1], LAND_Y);
+    const layers: [number, number, number][] = [[-0.16, 0.05, 0.74], [0.18, -0.06, 0.5]];
+    layers.forEach(([dz, dx, h], i) => {
+      const pv = this.stand(L, A.snowMound(night, c[0] * 11 + c[1] * 5 + i), h, base.clone().add(new THREE.Vector3(dx, 0, dz)), delay + i * 70, 3);
+      pv.userData.cell = c;
+      const front = (pv.userData.inner as THREE.Group).userData.front as THREE.Mesh;
+      // snow facing the reader stays bright even though the lamp only grazes it
+      const m = front.material as THREE.MeshStandardMaterial;
+      m.emissive.set(0xffffff);
+      m.emissiveMap = m.map;
+      m.emissiveIntensity = night ? 0.12 : 0.3;
+      L.pick.push(front);
     });
   }
 
@@ -777,7 +963,7 @@ export class Game {
 
   private makeBlock(L: Level, id: string, c: Cell) {
     const g = new THREE.Group();
-    const m = new THREE.Mesh(tileGeometry(0.74, 0.56, 0.74), paperMat('#d4e9f7'));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.56, 0.74), this.iceBlockMat(c[0] + c[1]));
     m.position.y = 0.28;
     m.rotation.y = (rand() - 0.5) * 0.1;
     m.castShadow = m.receiveShadow = true;
@@ -798,13 +984,31 @@ export class Game {
     L.idlers.push({ obj: pv.userData.inner, phase: rand() * 6, kind: 'spin' });
   }
 
+  private iceBlockMats: THREE.Material[] = [];
+  /** Ice-block faces: a few painted variations, shared. */
+  private iceBlockMat(n: number) {
+    if (!this.iceBlockMats.length) {
+      for (let i = 0; i < 3; i++) {
+        const tex = canvasTex(A.iceBlockFace(i + 1));
+        tex.userData.shared = true;
+        const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+        m.userData.shared = true;
+        this.iceBlockMats.push(m);
+      }
+    }
+    return this.iceBlockMats[n % 3];
+  }
+
   private thinMats = new Map<string, THREE.Material>();
   /** Thin-ice materials, one per plate shape and face, shared by every pane. */
   private thinMat(cracked: boolean, plate: number) {
     const k = `${cracked}${plate}`;
     let m = this.thinMats.get(k);
     if (!m) {
-      m = new THREE.MeshStandardMaterial({ map: canvasTex(A.thinIce(cracked, plate + 1)), transparent: true, alphaTest: 0.1, roughness: 0.25 });
+      const tex = canvasTex(A.thinIce(cracked, plate + 1));
+      tex.userData.shared = true;
+      m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.1, roughness: 0.25 });
+      m.userData.shared = true;
       this.thinMats.set(k, m);
     }
     return m;
@@ -1052,6 +1256,8 @@ export class Game {
       stars: new Map(), actors: new Map(), actorCell: new Map(), blocks: new Map(), beacons: new Map(), idlers: [],
       rings: new Map(), ringMat, shadows: [], fog: null, bigLight: null, ready: false, garland: null, cake: null,
       thin: new Map(), thick: new Map(), streams: [], ripples: [], tideSand: { bar: null, bed: null, v: 0 },
+      shelter: [], gustMark: null,
+      frostRing: def.frost ? frostRings(def.map, def.water) : [], ice: new Map(), lamps: new Map(), auroras: [],
     };
     // Friends you never helped don't turn up later.
     // At the party, the kits have already found the bunting out on the pond island.
@@ -1090,7 +1296,8 @@ export class Game {
           case '~': {
             const edge = x === 0 || z === 0 || x === COLS - 1 || z === ROWS - 1;
             if (rand() < (edge ? 0.25 : 0.3)) {
-              const pv = this.stand(L, A.wave(night), 0.28, p.clone().add(new THREE.Vector3((rand() - 0.5) * 0.3, 0.012, 0.3)), later, 3);
+              const pv = this.stand(L, cachedArt('wave' + (night ? 1 : 0), () => A.wave(night)), 0.28, p.clone().add(new THREE.Vector3((rand() - 0.5) * 0.3, 0.012, 0.3)), later, 3);
+              (pv.userData.inner.userData.front as THREE.Mesh).castShadow = false;
               L.idlers.push({ obj: pv.userData.inner, phase: rand() * 6, kind: 'wave' });
             }
             break;
@@ -1124,13 +1331,18 @@ export class Game {
             break;
           }
           case '#':
-            this.obstacle(L, night ? A.iceberg(x * 31 + z) : A.rock(x * 17 + z), night ? 1.25 : 0.85, c, later);
+            this.obstacle(L, night ? A.iceberg(x * 31 + z) : A.rock(x * 17 + z, def.season === 'autumn' ? '#9c9a4e' : undefined), night ? 1.25 : 0.85, c, later);
             break;
           case 'Y':
+            if (def.season === 'autumn') {
+              this.obstacle(L, A.birch(x * 7 + z * 3), 1.55 + rand() * 0.3, c, later, LAND_Y, 'sway');
+              break;
+            }
             this.obstacle(L, A.pine(x * 7 + z * 3, def.season === 'spring' ? 'cap' : def.season === 'summer' ? 'none' : 'full'), 1.5 + rand() * 0.3, c, later, LAND_Y, 'sway');
             break;
           case '^':
-            this.tent(L, c, night ? '#d3deef' : def.season === 'summer' ? '#f1dcaa' : '#ffffff', later);
+            this.tent(L, c, night ? '#d3deef' : def.season === 'summer' ? '#f1dcaa' : def.season === 'autumn' ? '#b9884a' : '#ffffff', later,
+              def.season === 'summer' || def.season === 'autumn' ? undefined : night ? 'night' : 'day');
             break;
           case 'I':
             this.actor(L, 'igloo', A.igloo(), 0.95, c, later, null);
@@ -1285,8 +1497,31 @@ export class Game {
             this.actor(L, `snowman:${key(c)}`, A.snowman(), 0.95, c, later, null);
             break;
           case 'X':
-            this.stand(L, A.flag(), 0.7, p.clone().add(new THREE.Vector3(0.3, LAND_Y, -0.3)), later, 4);
+            // winter's gate is an arch of bunting; everywhere else a flag marks the way on
+            if (def.winter) this.stand(L, cachedArt('gate', A.garland), 0.95, p.clone().setY(LAND_Y), later, 4);
+            else this.stand(L, A.flag(), 0.7, p.clone().add(new THREE.Vector3(0.3, LAND_Y, -0.3)), later, 4);
             break;
+          case '|': {
+            const id = `bell:${key(c)}`;
+            const pv = this.actor(L, id, A.bellPost(false), 1.25, c, later, null);
+            const on = makeCutout(A.bellPost(true), 1.25);
+            on.visible = false;
+            pv.add(on);
+            pv.userData.faces = [pv.userData.inner, on];
+            L.pick.push(on.userData.front);
+            const light = new THREE.PointLight(0xffc070, 0, 0, 1.6);
+            light.position.set(0.3, 0.95, 0.25);
+            pv.add(light);
+            L.lamps.set(id, { cell: c, pv, lit: false, light });
+            break;
+          }
+          case '0': {
+            const color = A.WINTER[(x + z) % 3];
+            const pv = this.stand(L, cachedArt('wool' + color, () => A.yarn(color)), 0.3, p.clone().setY(LAND_Y), later, 4);
+            L.items.set(key(c), { id: 'wool', name: tr('a ball of wool', 'клубок шерсти'), obj: pv });
+            L.idlers.push({ obj: pv.userData.inner, phase: rand() * 6, kind: 'bob' });
+            break;
+          }
           case 'P':
             L.start = c;
             break;
@@ -1337,6 +1572,99 @@ export class Game {
           case 'x':
             this.actor(L, 'crab', this.art.crab, 0.42, c, later, 'waddle');
             break;
+          case 'y': {
+            // the windsock pops up on the page and swings to show the next gust
+            const pv = this.obstacle(L, A.windsock(), 1.25, c, later);
+            L.actors.set('windsock', pv);
+            break;
+          }
+          case '-': {
+            // one plank footbridge over the whole gully, with a post at each end
+            if (L.grid[z][x - 1] === '-') break;
+            let n = 1;
+            while (L.grid[z][x + n] === '-') n++;
+            const tex = canvasTex(A.planks());
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.repeat.set(n, 1);
+            const deck = new THREE.Mesh(tileGeometry(n + 0.3, 0.06, 0.62), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
+            deck.position.copy(toWorld(x + (n - 1) / 2, z, LAND_Y));
+            deck.castShadow = deck.receiveShadow = true;
+            root.add(deck);
+            this.addScale(L, deck, later);
+            for (const end of [x - 0.62, x + n - 0.38]) this.stand(L, A.post(), 0.5, toWorld(end, z, LAND_Y).add(new THREE.Vector3(0, 0, -0.3)), later + 60);
+            break;
+          }
+          case 'a':
+          case 'R': {
+            const [art, h, id, name] = ch === 'a' ? [A.kite(), 0.5, 'kite', tr("Pip's kite", 'змей Пипа')] : [cachedArt('lingon', A.lingonberry), 0.32, 'lingon', tr('a sprig of lingonberries', 'веточка брусники')];
+            const pv = this.stand(L, art, h, p.clone().setY(LAND_Y), later, 4);
+            L.items.set(key(c), { id, name, obj: pv });
+            L.idlers.push({ obj: pv.userData.inner, phase: rand() * 6, kind: ch === 'a' ? 'sway' : 'bob' });
+            break;
+          }
+          case 'N':
+            this.actor(L, 'fluff', this.art.fluff, 0.36, c, later, 'waddle');
+            break;
+          case 'V':
+            this.actor(L, 'goose', this.art.goose, 0.95, c, later, 'waddle');
+            break;
+          case '&': {
+            // the rest of the flock, gathered on the headland ready to fly south
+            const f = this.obstacle(L, this.art.goose, 0.78 + rand() * 0.1, c, later);
+            if (x % 2) (f.userData.inner as THREE.Group).scale.x = -1;
+            L.idlers.push({ obj: f.userData.inner, phase: rand() * 6, kind: 'waddle' });
+            f.userData.act = `flock:${key(c)}`;
+            L.actors.set(f.userData.act, f);
+            L.actorCell.set(f.userData.act, c);
+            break;
+          }
+          case 'j':
+            this.actor(L, 'ptarmigan', this.art.ptarmigan, 0.64, c, later, 'waddle');
+            break;
+          case '$':
+          case ')': {
+            // new ice, hidden until the frost reaches it, and the dashed lace that shows it's next
+            const plate = makeFlat(cachedArt('frost' + ((x * 7 + z * 3) % 5), () => A.frostPlate((x * 7 + z * 3) % 5)), 1.6);
+            plate.position.copy(p).setY(0.035 + ((x + z) % 2) * 0.004);
+            plate.rotation.y = ((x + z) % 4) * (Math.PI / 2);
+            const pg = new THREE.Group();
+            pg.add(plate);
+            pg.visible = false;
+            const outline = makeFlat(cachedArt('frostLine' + (x % 3), () => A.frostPlate(x % 3, true)), 1.0);
+            outline.position.copy(p).setY(0.03);
+            outline.visible = false;
+            root.add(pg, outline);
+            L.ice.set(key(c), { cell: c, ch, plate: pg, outline, frozen: false });
+            break;
+          }
+          case '!': {
+            const id = `lamp:${key(c)}`;
+            const pv = this.actor(L, id, A.lampPost(false), 1.15, c, later, null);
+            const on = makeCutout(A.lampPost(true), 1.15);
+            on.visible = false;
+            pv.add(on);
+            pv.userData.faces = [pv.userData.inner, on];
+            L.pick.push(on.userData.front);
+            const light = new THREE.PointLight(0xffc070, 0, 0, 1.6);
+            light.position.set(0, 0.95, 0.25);
+            pv.add(light);
+            L.lamps.set(id, { cell: c, pv, lit: false, light });
+            break;
+          }
+          case '@':
+            this.actor(L, 'owl', this.art.owl, 0.95, c, later, null);
+            break;
+          case ']':
+            this.actor(L, 'lemming', this.art.lemming, 0.6, c, later, 'waddle');
+            break;
+          case '{':
+          case '[': {
+            const [art, h, id, name] = ch === '{' ? [cachedArt('tuft', A.cottonGrass), 0.42, 'tuft', tr('a tuft of cotton grass', 'пучок пушицы')] : [A.starChart(), 0.36, 'chart', tr("the owl's star chart", 'звёздная карта совы')];
+            const pv = this.stand(L, art, h, p.clone().setY(LAND_Y), later, 4);
+            L.items.set(key(c), { id, name, obj: pv });
+            L.idlers.push({ obj: pv.userData.inner, phase: rand() * 6, kind: ch === '{' ? 'sway' : 'bob' });
+            break;
+          }
           case 'J':
           case 'O':
           case 'l':
@@ -1364,6 +1692,11 @@ export class Game {
           root.add(dg);
           this.addScale(L, dg, later + 150);
         }
+        // autumn: fairy-tale mushrooms and heaps of fallen leaves
+        if (def.season === 'autumn' && ch === '.' && rand() < 0.09) {
+          const art = rand() < 0.45 ? cachedArt('mush' + (x % 3), () => A.mushroom(x % 3)) : cachedArt('pile' + (z % 3), () => A.leafPile(z % 3 + 4));
+          this.stand(L, art, art.width > 150 ? 0.3 : 0.24, p.clone().add(new THREE.Vector3((rand() - 0.5) * 0.6, LAND_Y, 0.26 + rand() * 0.1)), later + 200, 3);
+        }
         // spring: the first flowers, popping up here and there in the grass
         if (def.season === 'spring' && ch === '.' && rand() < 0.1) {
           const colors = ['#e58fb0', '#f4f1ea', '#9a7bd0', '#f2b441'];
@@ -1388,8 +1721,9 @@ export class Game {
 
     if (def.dams) this.makeStreams(L, def.dams);
     if (def.tide) this.makeTideSand(L);
-    if (def.spring || def.tide) {
-      const g = def.spring?.grim ?? def.tide!.cove;
+    if (def.wind) this.makeShelter(L);
+    if (def.spring || def.tide || def.wind || def.frost || def.winter) {
+      const g = def.spring?.grim ?? def.tide?.cove ?? def.wind?.grim ?? def.frost?.grim ?? def.winter!.grim;
       const pv = this.actor(L, 'grim', this.art.orca, 1.0, g, 1300, null);
       pv.position.y = 0;
       (pv.userData.inner as THREE.Group).position.y = SURFACE;
@@ -1410,12 +1744,25 @@ export class Game {
       this.stand(L, A.ridgeBack(11), 2.9, new THREE.Vector3(6.2, 0, BACK_Z - 0.15), 1380, 5);
       this.stand(L, A.ridgeFront(9), 1.7, new THREE.Vector3(-5, 0, BACK_Z + 0.05), 1450, 5);
       this.stand(L, A.ridgeFront(14), 1.6, new THREE.Vector3(5.6, 0, BACK_Z + 0.05), 1520, 5);
-      this.onStick(L, A.sun(), 1.4, -9.5, BACK_Z + 0.3, 3.4, 1600);
+      if (!def.winter) this.onStick(L, A.sun(), 1.4, -9.5, BACK_Z + 0.3, 3.4, 1600);
       this.onStick(L, A.cloud(), 0.7, -2.5, BACK_Z + 0.25, 3.2, 1660);
       this.onStick(L, A.cloud(), 0.6, 3.5, BACK_Z + 0.2, 3.7, 1720);
       this.onStick(L, A.cloud(), 0.5, 9.5, BACK_Z + 0.25, 3.0, 1780);
     } else {
       const cliff = this.stand(L, A.cliffWide(), 3.8, new THREE.Vector3(6.3, 0, BACK_Z - 0.1), 1300, 5);
+      if (def.frost) {
+        // the northern lights: glowing tissue curtains hung high behind the page
+        ([[-6.5, 4.2, 0], [1.5, 4.8, 1], [8.5, 4.4, 2]] as const).forEach(([ax, ay, i]) => {
+          const tex = canvasTex(A.aurora(i + 1));
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 4.4), new THREE.MeshBasicMaterial({
+            map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+          }));
+          m.position.set(ax, ay, BACK_Z - 0.6 - i * 0.15);
+          m.userData.phase = i * 2.1;
+          root.add(m);
+          L.auroras.push(m);
+        });
+      }
       this.onStick(L, A.moon(), 1.3, -8.6, BACK_Z + 0.3, 3.5, 1450);
       const stars: [number, number, number][] = [[-10.5, 2.4, 0.3], [-6.2, 3.8, 0.34], [-3.8, 2.9, 0.26], [-1.2, 3.6, 0.32], [1.2, 2.6, 0.24]];
       stars.forEach(([sx, sy, sh], i) => this.onStick(L, A.star(), sh, sx, BACK_Z + 0.2, sy, 1500 + i * 70));
@@ -1485,7 +1832,126 @@ export class Game {
       L.actors.set('orca', orca);
     }
     if (def.mode === 'sail') this.makeFog(L);
+    if (def.winter) this.buildWinter(L);
     return L;
+  }
+
+  /** Winter: Pip, Pebble and Tuck in a line behind you, the whiteout, the ringing notes and the festival light. */
+  private buildWinter(L: Level) {
+    const W = L.def.winter!;
+    this.line = ([[this.art.pip, 0.82], [this.art.pebble, 0.78], [this.art.tuck, 0.78]] as const).map(([art, h], i) => {
+      const f = standee(makeCutout(art, h));
+      f.position.copy(toWorld(W.line[i][0], W.line[i][1], LAND_Y));
+      L.root.add(f);
+      this.addUp(L, f, 1150 + i * 60);
+      L.idlers.push({ obj: f.userData.inner, phase: i * 2, kind: 'waddle' });
+      return f;
+    });
+    this.trail = W.line.map((c): Cell => [...c]);
+    // the whiteout: a sheet of driving snow just above the figures, with a hole where you can see
+    const Wd = COLS * FOG_PX, H = ROWS * FOG_PX;
+    const base = makeCanvas(Wd, H);
+    const b = ctx2d(base);
+    // bluer than it looks: the warm paper grade turns it to snow-white
+    b.fillStyle = 'rgba(196,216,246,0.97)';
+    b.fillRect(0, 0, Wd, H);
+    b.lineCap = 'round';
+    for (let i = 0; i < 160; i++) {
+      // slanting swirls of blown snow, some white and some in soft blue shadow
+      const x = rand() * Wd, y = rand() * H, len = 40 + rand() * 90;
+      b.strokeStyle = i % 3 ? 'rgba(255,255,255,0.7)' : 'rgba(150,180,220,0.22)';
+      b.lineWidth = 2 + rand() * 5;
+      b.beginPath();
+      b.moveTo(x, y);
+      b.quadraticCurveTo(x + len * 0.6, y - 10 - rand() * 14, x + len, y + 8);
+      b.stroke();
+    }
+    const c = makeCanvas(Wd, H);
+    const tex = canvasTex(c);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(COLS, ROWS).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }),
+    );
+    mesh.position.y = WHITE_Y;
+    mesh.renderOrder = 4;
+    mesh.visible = false;
+    L.root.add(mesh);
+    // streaks of blown snow racing across it, in front of everything, even where you can see
+    const sc = makeCanvas(256, 256);
+    const sg = ctx2d(sc);
+    sg.lineCap = 'round';
+    for (let i = 0; i < 26; i++) {
+      const x = rand() * 256, y = rand() * 256, len = 30 + rand() * 60;
+      sg.strokeStyle = `rgba(255,255,255,${0.35 + rand() * 0.5})`;
+      sg.lineWidth = 1.5 + rand() * 2.5;
+      for (const ox of [-256, 0]) {
+        sg.beginPath();
+        sg.moveTo(x + ox, y);
+        sg.lineTo(x + ox + len, y + len * 0.18);
+        sg.stroke();
+      }
+    }
+    const stex = canvasTex(sc, true);
+    stex.repeat.set(5, 3);
+    const streaks = new THREE.Mesh(
+      new THREE.PlaneGeometry(COLS, ROWS).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: stex, transparent: true, depthWrite: false, opacity: 0 }),
+    );
+    streaks.renderOrder = 5;
+    mesh.add(streaks);
+    streaks.position.y = 0.35;
+    this.white = { ctx: ctx2d(c), base, tex, mesh, streaks };
+    this.drawWhiteout(L.start, L);
+    // a note above each bell that rings out over the snow (only the next one to ring shows)
+    this.bellNotes = [...L.lamps.values()].sort((a, b2) => a.cell[0] - b2.cell[0]).map((bell) => {
+      const n = makeCutout(cachedArt('note', A.bellNote), 0.55, 4);
+      const front = n.userData.front as THREE.Mesh;
+      front.renderOrder = 7;
+      n.position.copy(bell.pv.position).add(new THREE.Vector3(0.3, 1.45, 0));
+      n.visible = false;
+      n.userData.bell = bell;
+      L.root.add(n);
+      return n;
+    });
+    // the festival's warm glow, dark until the very end (made now so the lights never change in number)
+    L.bigLight = new THREE.PointLight(0xffc98a, 0, 0, 1.4);
+    L.bigLight.position.copy(toWorld(W.tree[0], W.tree[1] + 1.5, 2.4));
+    L.root.add(L.bigLight);
+  }
+
+  /** The bells in the order you meet them along the path. */
+  private get bells() {
+    return [...this.level!.lamps.entries()].sort((a, b) => a[1].cell[0] - b[1].cell[0]);
+  }
+
+  /** Redraw the whiteout with clear holes where you are and round every lit bell. */
+  private drawWhiteout(at: Cell, L = this.level!) {
+    const w = this.white;
+    if (!w) return;
+    const g = w.ctx;
+    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    g.drawImage(w.base, 0, 0);
+    g.globalCompositeOperation = 'destination-out';
+    const hole = (c: Cell, radius: number) => {
+      const x = (c[0] + 0.5) * FOG_PX, y = (c[1] + 0.5 + WHITE_SHIFT) * FOG_PX, R = radius * FOG_PX;
+      const grd = g.createRadialGradient(x, y, R * 0.4, x, y, R);
+      grd.addColorStop(0, 'rgba(0,0,0,1)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd;
+      g.fillRect(x - R, y - R, R * 2, R * 2);
+    };
+    hole(at, this.gentle ? 3.2 : 2.5);
+    for (const l of L.lamps.values()) if (l.lit) hole(l.cell, 2.2);
+    g.globalCompositeOperation = 'source-over';
+    w.tex.needsUpdate = true;
+  }
+
+  /** Put Pip, Pebble and Tuck on the squares behind you, straight away. */
+  private placeLine() {
+    this.line.forEach((f, i) => {
+      const c = this.trail[i];
+      if (c) f.position.copy(toWorld(c[0], c[1], this.cellY(c)));
+    });
   }
 
   private unfold(L: Level) {
@@ -1519,9 +1985,13 @@ export class Game {
 
   /** `resume`: carry on from a save partway through the chapter, with Gentle mode as now chosen. */
   async playChapter(i: number, resume?: { mid: Mid; gentle: boolean }) {
-    if (this.level) this.scene.remove(this.level.root);
+    if (this.level) {
+      this.scene.remove(this.level.root);
+      disposeObject(this.level.root);
+    }
     this.camWide = true;
     this.dawn = 0;
+    this.auroraGlow = 0;
     const L = this.build(i);
     this.level = L;
     this.pos = [...L.start];
@@ -1532,6 +2002,20 @@ export class Game {
     this.iceEntry = null;
     this.tideTurn = L.def.tide?.start ?? 0;
     this.safeCell = [...L.start];
+    this.gustIn = GUST_EVERY;
+    this.gusts = L.def.wind?.start ?? 0;
+    this.nudged = false;
+    this.frostTurn = 0;
+    this.bellsRung = 0;
+    this.focusAt = null;
+    if (L.def.frost || L.def.winter) {
+      if (L.def.frost) this.applyFrost(true);
+      // a little lantern to see by in the night or the snow (it lights the way; the posts are for the frost)
+      const lamp = makeCutout(A.lantern(), 0.32, 5);
+      lamp.position.set(0.3, 0.22, 0.05);
+      this.facing.add(lamp);
+      this.frostLantern = lamp;
+    }
     const sail = L.def.mode === 'sail';
     this.boatRig.visible = sail;
     this.facing.position.y = sail ? 0.12 : 0;
@@ -1578,6 +2062,9 @@ export class Game {
       party: () => this.introParty(),
       spring: () => this.introSpring(),
       summer: () => this.introSummer(),
+      autumn: () => this.introAutumn(),
+      frost: () => this.introFrost(),
+      winter: () => this.introWinter(),
     };
     await intro[L.def.id]();
     this.keep();
@@ -1607,11 +2094,31 @@ export class Game {
     this.hideRings();
     this.hideGaze();
     this.ui.setTide(null);
+    this.ui.setWind(null);
+    if (this.frostLantern) this.facing.remove(this.frostLantern);
+    this.frostLantern = null;
+    this.white = null;
+    this.bellNotes = [];
+    this.line = [];
+    this.blizzard = 0;
+    this.dusk = 0;
+    this.focusAt = null;
+    this.festPts = [];
     L.ready = false;
     await wait(500);
     await this.fold(L);
     this.player.visible = false;
     this.scene.remove(L.root);
+    disposeObject(L.root);
+    // Clear chapter-local collectibles so undelivered side-quest items don't leak into the next chapter's save.
+    for (const id of CHAPTER_ITEMS) this.inv.delete(id);
+    this.eggsFound = this.eggsHome = 0;
+    this.shellsFound = this.shellsGiven = 0;
+    this.lingonFound = this.lingonGiven = 0;
+    this.tuftsFound = this.tuftsGiven = 0;
+    this.woolFound = this.woolGiven = 0;
+    this.bunting = this.berries = 0;
+    this.refreshInventory();
   }
 
   private async introOne() {
@@ -1644,9 +2151,9 @@ export class Game {
       [pebble, tr('Little icebergs block his spyglass. Hide behind them! And the red rings show where he can reach.', 'Маленькие айсберги закрывают ему обзор. Прячься за ними! А красные кольца показывают, куда он может дотянуться.')],
       [pip, touch
         ? tr('Tap the 🏮 button to cover your lantern. He can only spot you up close then, but you will miss the glowing stars.',
-          'Нажми кнопку 🏮, чтобы прикрыть фонарик. Тогда он заметит тебя только вблизи, зато светящиеся звёздочки будет не видно.')
+          'Нажми кнопку 🏮, чтобы прикрыть фонарик. Тогда он заметит тебя только вблизи, но светящихся звёздочек будет не видно.')
         : tr('Press L, or the 🏮 button, to cover your lantern. He can only spot you up close then, but you will miss the glowing stars.',
-          'Нажми L или кнопку 🏮, чтобы прикрыть фонарик. Тогда он заметит тебя только вблизи, зато светящиеся звёздочки будет не видно.')],
+          'Нажми L или кнопку 🏮, чтобы прикрыть фонарик. Тогда он заметит тебя только вблизи, но светящихся звёздочек будет не видно.')],
       this.fish
         ? [pebble, tr(`You have ${this.fish} fish. Toss one in a fishing hole, by the little flags, and Grimfin will munch for ${FISH_TURNS} hops.`,
           `У тебя ${fishes(this.fish)}. Брось одну в лунку у флажка, и Гримфин будет жевать целых ${hops(FISH_TURNS)}.`)]
@@ -1806,12 +2313,65 @@ export class Game {
             : tr('Find pretty shells on the sandbars and seabed', 'Найди красивые ракушки на отмелях и на дне')));
       }
     }
+    if (L.def.id === 'autumn') {
+      q.push(main('fluff', this.farewellDone
+        ? tr('Fluff is home. Turn the page when you are ready', 'Пушинка дома. Переверни страницу, когда будешь готова')
+        : this.fluffCarried
+          ? tr('Take Fluff to Mama Goose on the headland', 'Отнеси Пушинку к Маме Гусыне на мыс')
+          : tr('Find Fluff on the ledge in the big gully (ride a gust →)', 'Найди Пушинку на уступе в большом овраге (лети на порыве →)')));
+      q.push({ kind: 'main', text: this.windText() });
+      if (this.kiteMet || this.inv.has('kite')) {
+        q.push(this.sideQuest('kite', this.inv.has('kite')
+          ? tr('Take the kite back to Pip', 'Верни змея Пипу')
+          : tr("Fetch Pip's kite from the rock in the little gully", 'Достань змея Пипа со скалы в маленьком овраге')));
+      }
+      if (this.ptarmiganMet || this.lingonFound > 0) {
+        q.push(this.sideQuest('lingon', this.lingonFound > this.lingonGiven && this.ptarmiganMet
+          ? tr('Give the ptarmigan her lingonberries', 'Отдай куропатке бруснику')
+          : tr('Find three sprigs of lingonberries', 'Найди три веточки брусники')));
+      }
+    }
+    if (L.def.frost) {
+      const lit = [...L.lamps.values()].filter((l) => l.lit).length;
+      q.push(this.auroraSeen
+        ? main('page', tr("Turn the page when you're ready", 'Переверни страницу, когда будешь готова'))
+        : this.grimFree
+        ? main('hill', tr("Climb the owl's hill to watch the lights", 'Поднимись на холм совы смотреть на сияние'))
+        : main('lamps', tr('Light the lanterns along the channel', 'Зажги фонари вдоль протоки'), false, [lit, L.lamps.size]));
+      const lvl = frostLevel(this.frostTurn), max = Math.max(...L.frostRing.flat());
+      if (lvl < max) {
+        const n = FROST_EVERY - (this.frostTurn % FROST_EVERY);
+        q.push({ kind: 'main', text: tr(`The frost spreads in ${hops(n)} (dashed lace)`, `Мороз продвинется через ${hops(n)} (пунктирное кружево)`) });
+      }
+      if (this.nestMet || this.tuftsFound > 0) {
+        q.push(this.sideQuest('nest', this.tuftsFound > this.tuftsGiven && this.nestMet
+          ? tr('Give Mama Lemming the cotton grass', 'Отдай маме-леммингу пушицу')
+          : tr('Find three tufts of cotton grass on the islands', 'Найди три пучка пушицы на островках')));
+      }
+      if (this.owlMet || this.inv.has('chart')) {
+        q.push(this.sideQuest('chart', this.inv.has('chart')
+          ? tr('Take the star chart back to the owl', 'Верни звёздную карту сове')
+          : tr("Find the owl's star chart on the island in the lake", 'Найди звёздную карту совы на островке посреди озера')));
+      }
+    }
+    if (L.def.winter) {
+      const n = this.bellsRung, all = L.lamps.size;
+      q.push(n < all
+        ? main('bells', tr('Follow the ringing note and ring the bells along the path home', 'Иди на звон и позвони в колокольчики вдоль дороги домой'), false, [n, all])
+        : main('gate', tr('Go through the festival gate →', 'Пройди через праздничные ворота →')));
+      if (this.puffinWinterMet || this.woolFound > 0) {
+        q.push(this.sideQuest('scarf', this.woolFound >= 3
+          ? tr('Bring the wool to the festival for Auntie Puffin', 'Принеси шерсть на праздник тётушке Тупик')
+          : tr('Find three balls of wool in the snow', 'Найди в снегу три клубка шерсти')));
+      }
+      if (this.foxMet || this.kitsFound > 0) q.push(this.sideQuest('snowkits', tr("Find Mama Fox's kits in the snow", 'Найди в снегу лисят Мамы Лисы')));
+    }
     q.push({ id: 'stars', kind: 'stars', optional: true, text: tr(`Paper stars ${this.stars}/${STAR_TOTAL}`, `Бумажные звёздочки ${this.stars}/${STAR_TOTAL}`), done: this.stars === STAR_TOTAL });
     return q;
   }
 
   private orcaQuest(): Quest {
-    if (this.orca.distracted > 0) return { text: tr(`Grimfin is munching: ${hops(this.orca.distracted)} left`, `Гримфин жуёт: осталось ${hops(this.orca.distracted)}`) };
+    if (this.orca.distracted > 0) return { text: tr(`Grimfin is munching: ${hops(this.orca.distracted)} left`, `Гримфин жуёт: ${pl(this.orca.distracted, 'остался', 'осталось', 'осталось')} ${hops(this.orca.distracted)}`) };
     if (this.orca.alert) return { text: tr('Grimfin spotted you! Get out of sight NOW', 'Гримфин тебя заметил! Скорее прячься!') };
     return { text: this.lanternCovered ? tr('Lantern covered: Grimfin only sees you up close', 'Фонарик прикрыт: Гримфин видит тебя только вблизи') : tr('Keep out of the glowy squares and red rings', 'Не заходи в светящиеся квадратики и красные кольца') };
   }
@@ -1819,11 +2379,14 @@ export class Game {
   private refreshInventory() {
     const eggs = this.eggsFound - this.eggsHome;
     const shells = this.shellsFound - this.shellsGiven;
-    for (const [id, n] of [['bunting', this.bunting], ['berries', this.berries], ['eggs', eggs], ['shells', shells]] as const) {
+    const lingon = this.lingonFound - this.lingonGiven;
+    const tuft = this.tuftsFound - this.tuftsGiven;
+    const wool = this.woolFound - this.woolGiven;
+    for (const [id, n] of [['bunting', this.bunting], ['berries', this.berries], ['eggs', eggs], ['shells', shells], ['lingon', lingon], ['tuft', tuft], ['wool', wool]] as const) {
       if (n > 0) this.inv.add(id);
       else this.inv.delete(id);
     }
-    this.ui.setInventory(this.icons, this.inv, { fish: this.fish, bunting: this.bunting, berries: this.berries, eggs, shells });
+    this.ui.setInventory(this.icons, this.inv, { fish: this.fish, bunting: this.bunting, berries: this.berries, eggs, shells, lingon, tuft, wool });
   }
 
   private give(id: string, message: string) {
@@ -1847,11 +2410,13 @@ export class Game {
   /** Everything that carries over from one chapter to the next, as it stands now. */
   snapshot(chapter: number): Progress {
     return {
-      v: 2, chapter, inv: [...this.inv], fish: this.fish, stars: this.stars,
+      v: 2, chapter, inv: [...this.inv].filter((id) => !CHAPTER_ITEMS.has(id)), fish: this.fish, stars: this.stars,
       puffin: this.puffinHelped, bobble: this.bobbleHelped, splashUsed: this.bobbleSplashUsed,
       gentle: this.gentle, covered: this.lanternCovered,
       walrus: this.walrusHelped, foxes: this.foxHelped, crates: this.crates,
       eider: this.eiderHelped, hare: this.hareHelped,
+      crab: this.crabHelped, shells: this.shellsHelped, kite: this.kiteHelped, lingon: this.lingonHelped,
+      nest: this.nestHelped, chart: this.chartHelped,
     };
   }
 
@@ -1872,6 +2437,12 @@ export class Game {
     this.crates = p.crates;
     this.eiderHelped = !!p.eider;
     this.hareHelped = !!p.hare;
+    this.crabHelped = !!p.crab;
+    this.shellsHelped = !!p.shells;
+    this.kiteHelped = !!p.kite;
+    this.lingonHelped = !!p.lingon;
+    this.nestHelped = !!p.nest;
+    this.chartHelped = !!p.chart;
     this.talked = true;
     this.tuckFree = p.chapter > LEVELS.findIndex((l) => l.id === 'cove');
     if (this.inv.has('lantern')) this.holdLantern();
@@ -1986,6 +2557,7 @@ export class Game {
     for (const m of moves) {
       if (!this.finish) return; // the chapter already ended
       if ('s' in m) {
+        this.freshMove = !!m.n;
         if (m.n) this.record();
         await this.step(m.s);
         await this.afterStep();
@@ -2005,7 +2577,7 @@ export class Game {
   /** Chapters with something to get wrong (Grimfin, ice, ice blocks) show the undo button. */
   get undoable() {
     const L = this.level;
-    return !!(L?.ready && (L.def.orca || this.icy || L.blocks.size || L.def.tide));
+    return !!(L?.ready && (L.def.orca || this.icy || L.blocks.size || L.def.tide || L.def.wind || L.def.frost));
   }
 
   get canUndo() {
@@ -2027,6 +2599,10 @@ export class Game {
       iceEntry: this.iceEntry && [...this.iceEntry],
       tide: this.tideTurn,
       safe: [...this.safeCell],
+      wind: [this.gustIn, this.gusts],
+      frost: this.frostTurn,
+      lit: [...L.lamps].filter(([, l]) => l.lit).map(([id]) => id),
+      trail: this.trail.map((c): Cell => [...c]),
     });
     if (this.history.length > 300) this.history.shift();
   }
@@ -2039,7 +2615,7 @@ export class Game {
   /** Step back one move: you, Grimfin, the ice blocks and your fish. */
   undo() {
     const L = this.level;
-    if (!L || !this.canUndo) return;
+    if (!L || (this.replaying ? !this.history.length : !this.canUndo)) return;
     this.log({ u: 1 });
     const s = this.history.pop()!;
     this.marker.visible = false;
@@ -2071,6 +2647,20 @@ export class Game {
     if (L.def.tide && s.tide !== this.tideTurn) {
       this.tideTurn = s.tide;
       this.showTide(true);
+    }
+    if (L.def.wind) {
+      [this.gustIn, this.gusts] = s.wind;
+      this.showWind();
+    }
+    if (L.def.frost) {
+      this.frostTurn = s.frost;
+      for (const [id, l] of L.lamps) this.setLamp(l, s.lit.includes(id));
+      this.applyFrost(true);
+    }
+    if (L.def.winter) {
+      this.trail = s.trail;
+      this.placeLine();
+      this.drawWhiteout(s.pos);
     }
     if (L.def.orca && L.actors.has('orca')) {
       this.orca = s.orca;
@@ -2111,6 +2701,8 @@ export class Game {
     if (this.sail) return SAIL.has(ch) || (ch === 'g' && this.gateOpen);
     const tidal = TIDAL[ch];
     if (tidal) return tideLevel(this.tideTurn) <= (tidal === 'bar' ? 1 : 0);
+    // the festival gate opens once every bell is ringing, so nobody is left out in the snow
+    if (ch === 'X' && this.level!.def.winter) return this.bellsRung === this.level!.lamps.size;
     return WALK.has(ch) || ch === 'J';
   }
 
@@ -2121,7 +2713,7 @@ export class Game {
 
   /** On the glacier a click gives you at most one slide, so the ice stays a puzzle. */
   private get icy() {
-    return this.level?.def.id === 'glacier';
+    return this.level?.def.id === 'glacier' || !!this.level?.def.frost || !!this.level?.def.winter;
   }
 
   /** One move in a direction: a single step, or a slide across the ice until something stops you. */
@@ -2194,8 +2786,11 @@ export class Game {
         if (!path && this.icy) path = this.slideToward(target);
         if (!path) {
           this.sound.bump();
-          if (this.stuck()) return this.ui.toast(tr('Stuck on the ice! Press ⟲ to undo a step.', 'Застрял на льду! Нажми ⟲, чтобы отменить шаг.'));
+          if (this.stuck()) return this.ui.toast(tr('Stuck on the ice! Press ⟲ to undo a step.', 'Застряла на льду! Нажми ⟲, чтобы отменить шаг.'));
           if (act?.startsWith('block')) this.ui.toast(tr("You can't reach that side of the ice block.", 'К этой стороне ледяного блока не подойти.'));
+          else if (this.level!.def.winter && this.level!.grid[target[1]][target[0]] === 'X') {
+            this.ui.toast(tr('The festival gate opens when every bell is ringing, so nobody gets lost in the snow.', 'Праздничные ворота откроются, когда зазвонят все колокольчики, чтобы никто не заблудился в снегу.'));
+          }
           return;
         }
         let redirected = false;
@@ -2207,12 +2802,20 @@ export class Game {
             return;
           }
           const fresh = i === 0 || !this.midSlide(path, i - 1, from);
+          this.freshMove = fresh;
           if (fresh) this.record();
           this.log(fresh ? { s: path[i], n: 1 } : { s: path[i] });
           await this.step(path[i]);
           if (await this.afterStep() || (this.isThin(this.pos) && i < path.length - 1)) {
             this.pending = null;
             return;
+          }
+          // a gust nudged you aside: carry on toward the same place from where it left you
+          if (this.nudged && !this.pending) {
+            this.nudged = false;
+            if (!act && same(target, this.pos)) return;
+            redirected = true;
+            break;
           }
           // nobody can stop halfway across the ice
           if (this.pending && !this.midSlide(path, i, from)) {
@@ -2279,6 +2882,18 @@ export class Game {
     const lean = -this.facing.scale.x;
     // belly-sliding on the ice: low, fast and leaning forward
     const sliding = this.isIce(c) || this.isIce(old);
+    if (this.white) this.drawWhiteout(c);
+    if (this.line.length && !same(old, c)) {
+      this.trail.unshift([...old]);
+      this.trail.length = this.line.length;
+      this.line.forEach((f, i) => {
+        const f0 = f.position.clone(), f1 = toWorld(this.trail[i][0], this.trail[i][1], this.cellY(this.trail[i]));
+        tween(sliding ? 105 : 230, (k) => {
+          f.position.lerpVectors(f0, f1, k);
+          f.position.y += sliding ? 0 : Math.sin(Math.PI * k) * 0.09;
+        }, linear, i * 40);
+      });
+    }
     if (this.follower) {
       const f = this.follower, f0 = f.position.clone(), f1 = toWorld(old[0], old[1], 0.02);
       tween(260, (k) => {
@@ -2315,11 +2930,8 @@ export class Game {
   /** Returns true when the step ended in an event that should stop walking. */
   private async afterStep() {
     const L = this.level!;
-    const k = key(this.pos);
-    const it = L.items.get(k);
-    if (it) this.pickup(it);
-    const star = L.stars.get(k);
-    if (star && this.starShowing(this.pos)) this.collectStar(star);
+    this.nudged = false;
+    this.collectHere();
     const ch = L.grid[this.pos[1]][this.pos[0]];
     if (L.def.id === 'shore' && ch === 'D') {
       this.keep();
@@ -2329,6 +2941,24 @@ export class Game {
     if (L.def.id === 'glacier' && ch === 'X') {
       this.keep();
       await this.glacierEnd();
+      return true;
+    }
+    if (L.def.frost && ch === 'X') {
+      if (this.auroraSeen) {
+        await this.frostEnd();
+        return true;
+      }
+      if (!this.grimFree) {
+        this.ui.toast(tr("What a view! But Grimfin is still stuck in the ice. Light the lanterns along the channel first.", 'Какой вид! Но Гримфин ещё во льду. Сначала зажги фонари вдоль протоки.'));
+      } else {
+        this.keep();
+        await this.auroraScene();
+        return true;
+      }
+    }
+    if (L.def.winter && ch === 'X') {
+      this.keep();
+      await this.festival();
       return true;
     }
     if (L.def.id === 'spring' && ch === 'X') {
@@ -2351,18 +2981,35 @@ export class Game {
       if (!TIDAL[L.grid[this.pos[1]][this.pos[0]]]) this.safeCell = [...this.pos];
       return this.tideStep();
     }
+    if (L.def.wind) return this.windStep(false);
+    if (L.def.frost) {
+      if (this.freshMove) this.frostStep();
+      return false;
+    }
     if (L.def.orca) return this.orcaTurn();
     return false;
   }
 
+  /** Pick up whatever is lying where you stand. */
+  private collectHere() {
+    const L = this.level!;
+    const k = key(this.pos);
+    const it = L.items.get(k);
+    if (it) this.pickup(it);
+    const star = L.stars.get(k);
+    if (star && this.starShowing(this.pos)) this.collectStar(star);
+  }
+
   private async passTurn() {
     const L = this.level;
-    if (!L?.def.orca && !L?.def.tide) return;
+    if (!L?.def.orca && !L?.def.tide && !L?.def.wind && !L?.def.frost) return;
     this.record();
     if (this.sail) this.sound.rustle(0.2);
     else this.sound.step(false);
     await tween(160, (k) => (this.hopper.position.y = Math.sin(Math.PI * k) * 0.06), linear);
-    if (L.def.tide) await this.tideStep();
+    if (L.def.wind) await this.windStep(true);
+    else if (L.def.frost) this.frostStep();
+    else if (L.def.tide) await this.tideStep();
     else await this.orcaTurn();
   }
 
@@ -2371,7 +3018,7 @@ export class Game {
    * light. Worked out from the rules, not read off the picture, so a replayed save matches.
    */
   private starShowing(c: Cell) {
-    return !this.level!.def.night || (!this.lanternCovered && manhattan(c, this.pos) <= 3);
+    return !this.level!.def.night || !!this.level!.def.frost || (!this.lanternCovered && manhattan(c, this.pos) <= 3);
   }
 
   private flyAway(obj: THREE.Object3D) {
@@ -2407,6 +3054,39 @@ export class Game {
       this.refreshInventory();
       this.sound.chime();
       this.ui.toast(tr('A big, empty whelk shell. Somebody might like a roomier home.', 'Большая пустая раковина трубача. Кому-нибудь пригодится домик попросторнее.'));
+      this.refreshQuests();
+      return;
+    }
+    if (it.id === 'tuft') {
+      this.tuftsFound++;
+      this.refreshInventory();
+      this.sound.chime([7, 11, 14]);
+      this.hearts(this.player.position, 2);
+      this.ui.toast(this.nestMet
+        ? tr(`A tuft of cotton grass! ${this.tuftsFound}/3`, `Пучок пушицы! ${this.tuftsFound}/3`)
+        : tr('A tuft of cotton grass, soft as a cloud. Somebody might want it for a nest.', 'Пучок пушицы, мягкий, как облачко. Кому-нибудь он пригодится для гнёздышка.'));
+      this.refreshQuests();
+      return;
+    }
+    if (it.id === 'wool') {
+      this.woolFound++;
+      this.refreshInventory();
+      this.sound.chime([7, 11, 14]);
+      this.hearts(this.player.position, 2);
+      this.ui.toast(this.puffinWinterMet
+        ? tr(`A ball of wool! ${this.woolFound}/3`, `Клубок шерсти! ${this.woolFound}/3`)
+        : tr('A ball of soft wool, blown away by the blizzard. Somebody must be knitting something.', 'Клубок мягкой шерсти, его унесла метель. Наверное, кто-то что-то вяжет.'));
+      this.refreshQuests();
+      return;
+    }
+    if (it.id === 'lingon') {
+      this.lingonFound++;
+      this.refreshInventory();
+      this.sound.chime([7, 11, 14]);
+      this.hearts(this.player.position, 2);
+      this.ui.toast(this.ptarmiganMet
+        ? tr(`A sprig of lingonberries! ${this.lingonFound}/3`, `Веточка брусники! ${this.lingonFound}/3`)
+        : tr('A sprig of lingonberries! Somebody must have dropped it.', 'Веточка брусники! Наверное, кто-то её обронил.'));
       this.refreshQuests();
       return;
     }
@@ -2458,13 +3138,29 @@ export class Game {
     if (act.startsWith('bush:')) return this.pickBerries(act);
     if (act.startsWith('snowman:')) return this.searchSnowman(act);
     if (act.startsWith('flap:')) return this.liftFlap(act);
+    if (act.startsWith('lamp:')) return this.lightLamp(act);
+    if (act.startsWith('bell:')) return this.ringBell(act);
+    if (act.startsWith('flock:')) return this.ui.say([[this.S.goose, pick([tr('Honk! Nearly time to go.', 'Га-га! Скоро в путь.'), tr('We fly south, where the winter is warm.', 'Мы летим на юг, где зима тёплая.'), tr('Have you seen our littlest?', 'Вы не видели нашу младшенькую?')])]]);
     switch (act) {
       case 'eider':
         return this.talkEider();
       case 'hare':
         return this.talkHare();
       case 'grim':
+        if (this.level!.def.wind) return this.talkGrimAutumn();
+        if (this.level!.def.frost) return this.talkGrimFrost();
+        if (this.level!.def.winter) return this.talkGrimWinter();
         return this.level!.def.tide ? this.talkGrimSummer() : this.talkGrimSpring();
+      case 'owl':
+        return this.talkOwl();
+      case 'lemming':
+        return this.talkLemming();
+      case 'goose':
+        return this.talkGoose();
+      case 'fluff':
+        return this.talkFluff();
+      case 'ptarmigan':
+        return this.talkPtarmigan();
       case 'crab':
         return this.talkCrab();
       case 'castle':
@@ -2481,6 +3177,7 @@ export class Game {
       case 'bobble':
         return this.talkBobble();
       case 'igloo':
+        if (this.level!.def.winter) return this.ui.say([[this.S.nar, tr('Home! The igloo windows glow, and it smells of warm fish cake.', 'Дом! Окошки иглу светятся, и пахнет тёплым рыбным тортом.')]]);
         if (this.level!.def.id === 'party') {
           return this.ui.say([[this.S.nar, this.cakeDone
             ? tr("Auntie Puffin's igloo smells of warm fish cake.", 'В иглу тётушки Тупик пахнет тёплым рыбным тортом.')
@@ -2491,6 +3188,8 @@ export class Game {
         if (this.level!.def.id === 'party') return this.talkTuckParty();
         if (this.level!.def.id === 'spring') return this.talkSpring('tuck');
         if (this.level!.def.id === 'summer') return this.talkSummer('tuck');
+        if (this.level!.def.id === 'autumn') return this.talkAutumn('tuck');
+        if (this.level!.def.id === 'frost') return this.talkFrost('tuck');
         return this.tuckFree ? this.ui.say([[this.S.tuck, tr('Thank you, thank you!', 'Спасибо, спасибо!')]]) : this.freeTuck();
       case 'boat':
         return this.ui.say([[this.S.pebble, tr("That's our boat. Once Tuck is free, we'll paddle over and fetch you both!", 'Это наша лодочка. Как только Тук будет на свободе, мы приплывём за вами обоими!')]]);
@@ -2532,6 +3231,8 @@ export class Game {
     if (L.def.id === 'party') return this.talkParty(who);
     if (L.def.id === 'spring') return this.talkSpring(who);
     if (L.def.id === 'summer') return this.talkSummer(who);
+    if (L.def.id === 'autumn') return this.talkAutumn(who);
+    if (L.def.id === 'frost') return this.talkFrost(who);
     if (L.def.id !== 'shore') {
       const lines: Line[][] = [
         [[pip, tr('Watch the glowy squares: that is where his spyglass is pointing next.', 'Следи за светящимися квадратиками: туда он посмотрит в подзорную трубу в следующий ход.')]],
@@ -2576,6 +3277,7 @@ export class Game {
   private async talkPuffin() {
     const { puffin, nar } = this.S;
     if (this.level!.def.id === 'party') return this.talkPuffinParty();
+    if (this.level!.def.winter) return this.talkPuffinWinter();
     if (this.level!.def.id !== 'shore') return this.ui.say([[puffin, tr('Welcome home, dears! Tuck, come here and let me wrap you up.', 'С возвращением, мои дорогие! Тук, иди сюда, я тебя укутаю.')]]);
     if (this.puffinHelped) return this.ui.say([[puffin, tr("Tell Tuck his scarf will be ready by the time he's home.", 'Передай Туку, что к его возвращению шарф будет готов.')]]);
     if (this.yarnFound) {
@@ -2752,6 +3454,11 @@ export class Game {
     }
     this.busy = true;
     const [a, b] = L.def.dockFriends ?? [[this.pos[0] - 1, this.pos[1] - 1], [this.pos[0] - 1, this.pos[1] + 1]];
+    for (const [id, ch, to] of [['pip', 'A', a], ['pebble', 'B', b]] as const) {
+      const old = L.actorCell.get(id);
+      if (old) L.grid[old[1]][old[0]] = '.';
+      L.grid[to[1]][to[0]] = ch;
+    }
     await Promise.all([this.hopActor('pip', a), this.hopActor('pebble', b)]);
     const prompt = this.fish
       ? tr(`Lantern, boat and ${this.fish} fish, all packed! Shall we set sail for Grimfin's Cove?`, `Фонарик, кораблик и ${fishes(this.fish)} — всё собрано! Отплываем в бухту Гримфина?`)
@@ -3378,7 +4085,7 @@ export class Game {
       await tween(320, (k) => sharp.scale.setScalar(Math.max(0.001, k)), easeOutBack);
       this.hearts(pv.position, 6);
       await this.ui.say([
-        [walrus, tr('Ah! Now I can see! A small explorer, a big glacier and a lovely blue sky.', 'Ах! Теперь вижу! Маленького путешественника, большой ледник и чудесное голубое небо.')],
+        [walrus, tr('Ah! Now I can see! A small explorer, a big glacier and a lovely blue sky.', 'Ах! Теперь вижу! Маленькую путешественницу, большой ледник и чудесное голубое небо.')],
         [walrus, tr('Here, have a sardine from my lunchbox. Grimfin can never resist a sardine.', 'Вот, возьми сардинку из моего обеда. Гримфин перед сардинкой не устоит.')],
         [walrus, tr("And if there's ever a party, count me in. I do a marvellous dance!", 'А если будет праздник — зовите меня. Я чудесно танцую!')],
       ]);
@@ -3404,6 +4111,7 @@ export class Game {
 
   private async talkFox() {
     const { fox } = this.S;
+    if (this.level!.def.winter) return this.talkFoxWinter();
     if (this.level!.def.id === 'party') {
       return this.ui.say([[fox, tr("My kits are so excited, they can't sit still! They sniffed out a piece of bunting all by themselves.", 'Мои лисята так волнуются, что не могут усидеть на месте! Они сами нашли по запаху кусочек флажков.')]]);
     }
@@ -3441,16 +4149,23 @@ export class Game {
     }, easeOutBack);
     this.hearts(pv.position, 4);
     this.sound.chime([7, 12, 16]);
-    await this.ui.say([[this.S.kit, [
+    const winter = !!L.def.winter;
+    await this.ui.say([[this.S.kit, (winter ? [
+      tr('Hee hee! We were playing snow-hide-and-seek!', 'Хи-хи! Мы играли в снежные прятки!'),
+      tr('Is it the festival yet? Is there cake?', 'А праздник уже скоро? А торт будет?'),
+      tr('My tail is all frosty. Brrr!', 'У меня хвостик весь в инее. Бррр!'),
+    ] : [
       tr('Hee hee! You found me!', 'Хи-хи! Нашли!'),
       tr('Aww, my tail gave me away again!', 'Ну вот, опять хвостик меня выдал!'),
       tr('Found! Is it nap time already?', 'Нашли! Что, уже пора спать?'),
-    ][this.kitsFound % 3]]]);
+    ])[this.kitsFound % 3]]]);
     this.kitsFound++;
     // a big happy bound home to Mama
     const mama = L.actorCell.get('fox')!;
-    const homes: Cell[] = [[mama[0] - 1, mama[1] + 1], [mama[0] + 1, mama[1] + 1], [mama[0] + 1, mama[1] - 1]];
-    const home = homes[(this.kitsFound - 1) % homes.length];
+    const homes: Cell[] = winter
+      ? ([[mama[0] - 1, mama[1]], [mama[0] + 1, mama[1]], [mama[0], mama[1] - 1], [mama[0], mama[1] + 1]] as Cell[]).filter((h) => L.grid[h[1]][h[0]] === '.' && !same(h, this.pos))
+      : [[mama[0] - 1, mama[1] + 1], [mama[0] + 1, mama[1] + 1], [mama[0] + 1, mama[1] - 1]];
+    const home = winter ? homes[0] : homes[(this.kitsFound - 1) % homes.length];
     const a = pv.position.clone(), b = toWorld(home[0], home[1], LAND_Y);
     this.sound.rustle(0.4);
     await tween(750, (k) => {
@@ -3463,7 +4178,11 @@ export class Game {
     L.grid[home[1]][home[0]] = 'j';
     L.actorCell.set(id, home);
     L.idlers.push({ obj: kit, phase: rand() * 6, kind: 'waddle' });
-    if (this.kitsFound === 3) {
+    if (this.kitsFound === 3 && winter) {
+      this.foxHelped = true;
+      this.hearts(L.actors.get('fox')!.position, 8);
+      await this.ui.say([[this.S.fox, tr('All three, safe and snug. Thank you! Now we can all go to the festival together.', 'Все трое целы и в тепле. Спасибо тебе! Теперь мы все вместе пойдём на праздник.')]]);
+    } else if (this.kitsFound === 3) {
       this.foxHelped = true;
       this.hearts(L.actors.get('fox')!.position, 8);
       await this.ui.say([
@@ -3729,6 +4448,7 @@ export class Game {
   /** A burst of paper confetti that flutters down. */
   private confetti(at: THREE.Vector3, n = 36) {
     const geo = new THREE.PlaneGeometry(0.08, 0.12);
+    let left = n;
     for (let i = 0; i < n; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: A.PARTY_COLORS[i % A.PARTY_COLORS.length], side: THREE.DoubleSide, transparent: true });
       const m = new THREE.Mesh(geo, mat);
@@ -3743,6 +4463,7 @@ export class Game {
       }, linear, i * 8).then(() => {
         this.scene.remove(m);
         mat.dispose();
+        if (--left === 0) geo.dispose();
       });
     }
   }
@@ -3829,7 +4550,7 @@ export class Game {
     const options = [tr('Fold the ice back', 'Сложить лёд обратно')];
     if (onIce && this.history.length) options.push(tr("I'll undo", 'Я отменю ход'));
     const r = await this.ui.ask(this.S.nar, onIce
-      ? tr("Oh no, you're stuck on the thin ice! Shall the page fold the ice back into place?", 'Ой, ты застрял на тонком льду! Пусть страница сложит лёд обратно?')
+      ? tr("Oh no, you're stuck on the thin ice! Shall the page fold the ice back into place?", 'Ой, ты застряла на тонком льду! Пусть страница сложит лёд обратно?')
       : tr("Oh no, the ice bridge is broken! Shall the page fold the ice back into place?", 'Ой, ледяной мостик сломался! Пусть страница сложит лёд обратно?'), options);
     if (r !== 0) return true;
     this.keep();
@@ -4024,14 +4745,14 @@ export class Game {
     const { grim } = this.S;
     if (this.iceCracked) {
       return this.ui.say([[grim, pick([
-        tr('Thank you for giving me another chance.', 'Спасибо, что дал мне ещё один шанс.'),
-        tr("Careful on the thin ice! Step where you haven't stepped before.", 'Осторожно на тонком льду! Наступай туда, где ещё не был.'),
+        tr('Thank you for giving me another chance.', 'Спасибо, что дала мне ещё один шанс.'),
+        tr("Careful on the thin ice! Step where you haven't stepped before.", 'Осторожно на тонком льду! Наступай туда, где ещё не была.'),
       ])]]);
     }
     this.busy = true;
     this.sound.chime([-12, -8, -5]);
     await this.ui.say([
-      [grim, tr("Hmm-hmm-hmm... oh! Hello, little friend! Isn't spring lovely?", 'Мм-мм-мм... ой! Привет, маленький друг! Правда, весна чудесная?')],
+      [grim, tr("Hmm-hmm-hmm... oh! Hello, little friend! Isn't spring lovely?", 'Мм-мм-мм... ой! Привет, дружочек! Правда, весна чудесная?')],
       [grim, tr('Last night I was so happy the ice was melting, I did my biggest belly-flop ever. SPLOOSH!', 'Ночью я так радовался, что лёд тает, что плюхнулся пузом изо всех сил. ПЛЮХ!')],
       [grim, tr("...and my splash sent things rolling all over the page. Mama Eider's eggs too. I heard her crying all morning.", '...и от моего плюха всё покатилось по странице. И яйца Мамы Гаги тоже. Я всё утро слышал, как она плачет.')],
       [grim, tr("That was me. I didn't mean to, but I did it, and I'm very sorry.", 'Это был я. Я не хотел, но так получилось, и мне очень стыдно.')],
@@ -4041,15 +4762,15 @@ export class Game {
       ? [[grim, tr('Oh, thank you! That makes my fins feel all warm.', 'Ой, спасибо! От этого у меня даже плавники потеплели.')]]
       : [
         [grim, tr("No... it wasn't. Next time I'll look before I leap.", 'Да... это было неосторожно. В следующий раз я сначала посмотрю, а потом прыгну.')],
-        [grim, tr('Thank you for telling me true. And for giving me another chance.', 'Спасибо, что сказал честно. И что даёшь мне ещё один шанс.')],
+        [grim, tr('Thank you for telling me true. And for giving me another chance.', 'Спасибо, что сказала честно. И что даёшь мне ещё один шанс.')],
       ]);
     await this.ui.say([[grim, tr('Let me help put things right. That thick ice is too hard for penguin feet, but not for my nose!', 'Давай я помогу всё исправить. Толстый лёд пингвинам не по силам, а моему носу — запросто!')]]);
     await this.crackThickIce();
     this.iceCracked = true;
     await this.ui.say([
-      [grim, tr("There! It's thin now, so tread carefully: it holds you once, then CRACK. Step where you haven't stepped before!", 'Вот! Теперь он тонкий, так что ступай осторожно: один раз выдержит, а потом ХРУСЬ. Наступай туда, где ещё не был!')],
+      [grim, tr("There! It's thin now, so tread carefully: it holds you once, then CRACK. Step where you haven't stepped before!", 'Вот! Теперь он тонкий, так что ступай осторожно: один раз выдержит, а потом ХРУСЬ. Наступай туда, где ещё не была!')],
       this.eiderHelped
-        ? [grim, tr("You found all of Mama Eider's eggs? Oh, I am glad. I'll go and say sorry to her myself.", 'Ты нашёл все яйца Мамы Гаги? Ох, как я рад. Пойду сам попрошу у неё прощения.')]
+        ? [grim, tr("You found all of Mama Eider's eggs? Oh, I am glad. I'll go and say sorry to her myself.", 'Ты нашла все яйца Мамы Гаги? Ох, как я рад. Пойду сам попрошу у неё прощения.')]
         : [grim, tr("And if you find Mama Eider's eggs, I'll go and say sorry to her myself.", 'А если найдёшь яйца Мамы Гаги, я сам попрошу у неё прощения.')],
     ]);
     this.busy = false;
@@ -4101,7 +4822,7 @@ export class Game {
       this.hearts(bloom.position, 8);
     }
     const lines: Line[] = [
-      [pip, tr('You made it! Look, look: the very first flower of spring!', 'Ты дошёл! Смотри, смотри: самый первый весенний цветок!')],
+      [pip, tr('You made it! Look, look: the very first flower of spring!', 'Ты дошла! Смотри, смотри: самый первый весенний цветок!')],
       [pebble, tr("We waited all morning for it to open. You can't hurry a flower, but it was worth the wait.", 'Мы всё утро ждали, когда он раскроется. Цветок не поторопишь, но он того стоил.')],
     ];
     if (this.eiderHelped) {
@@ -4338,7 +5059,7 @@ export class Game {
       [tuck, tr("It's all flat.", 'Он совсем плоский.')],
       [grim, tr("Oh no. I did it again, didn't I? I only wanted to show you my wave. I'm so sorry.", 'Ой-ой. Я опять, да? Я просто хотел показать вам волну. Мне очень жаль.')],
     ]);
-    const r = await this.ui.ask(grim, tr('Will you forgive me?', 'Простите меня?'), [tr('Of course, Grimfin', 'Конечно, Гримфин'), tr('You knocked it right down', 'Ты же всё смыл')]);
+    const r = await this.ui.ask(grim, tr('Will you forgive me?', 'Вы меня простите?'), [tr('Of course, Grimfin', 'Конечно, Гримфин'), tr('You knocked it right down', 'Ты же всё смыл')]);
     await this.ui.say(r === 0
       ? [[grim, tr('You are the kindest friends an orca ever had.', 'Вы самые добрые друзья, какие только бывают у косатки.')]]
       : [
@@ -4398,6 +5119,12 @@ export class Game {
     const { grim } = this.S;
     const L = this.level!;
     const ride = L.actorCell.get('grim')!;
+    if (!same(ride, L.def.tide!.ride)) {
+      // he's guarding the castle: he goes back to the crossing so Seal Rock is never cut off
+      await this.ui.say([[grim, tr("On guard! Not a single wave gets past me. But if you need to cross to Seal Rock, I'll wait at the crossing.", 'На страже! Ни одна волна мимо меня не пройдёт. Но если тебе нужно на Тюленью скалу, я подожду у переправы.')]]);
+      await this.grimSwim(L.def.tide!.ride);
+      return;
+    }
     if (tideLevel(this.tideTurn) < 2) {
       return this.ui.say([[grim, tr("The water's too shallow for me to come close. Come back at high tide! Watch the wheel, or wait a few turns.", 'Тут слишком мелко, мне не подплыть. Приходи в полную воду! Следи за колесом или подожди несколько ходов.')]]);
     }
@@ -4552,6 +5279,1031 @@ export class Game {
     }
   }
 
+
+  // ---------------------------------------------------------------- autumn
+
+  /** Teal leaves on every cell sheltered from each wind direction, and a marker for where the next gust takes you. */
+  private makeShelter(L: Level) {
+    for (const g of L.shelter) L.root.remove(g);
+    const art = cachedArt('shelterLeaf', () => A.leaf('#2f8f83'));
+    L.shelter = WIND.map((d) => {
+      const g = new THREE.Group();
+      for (let z = 0; z < ROWS; z++) {
+        for (let x = 0; x < COLS; x++) {
+          const up = L.grid[z - d[1]]?.[x - d[0]] ?? '~';
+          if (!WALK.has(L.grid[z][x]) || !SHELTER.includes(up)) continue;
+          const m = makeFlat(art, 0.26);
+          m.position.copy(toWorld(x, z, LAND_Y + 0.006)).add(new THREE.Vector3(-d[0] * 0.28 + 0.2, 0, -d[1] * 0.28 + 0.24));
+          m.rotation.y = Math.atan2(d[0], d[1]) + Math.PI;
+          g.add(m);
+        }
+      }
+      g.visible = false;
+      L.root.add(g);
+      return g;
+    });
+    if (!L.gustMark) {
+      L.gustMark = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xe8742e, transparent: true, opacity: 0.8, depthWrite: false }));
+      L.gustMark.renderOrder = 6;
+      L.gustMark.visible = false;
+      L.root.add(L.gustMark);
+    }
+  }
+
+  private cellAt = (c: Cell) => (this.inBounds(c) ? this.level!.grid[c[1]][c[0]] : '~');
+
+  /** The windsock, the shelter leaves and the HUD card, for the gust to come. */
+  private showWind() {
+    const L = this.level!;
+    const dir = this.gusts % WIND.length, d = WIND[dir];
+    this.windCardUrl ||= A.windCard().toDataURL();
+    this.ui.setWind(this.gusts * 90, this.windCardUrl,
+      `${'●'.repeat(this.gustIn)}${'○'.repeat(GUST_EVERY - this.gustIn)}  ${tr(`gust in ${hops(this.gustIn)}`, `порыв через ${hops(this.gustIn)}`)}`);
+    const sock = L.actors.get('windsock');
+    if (sock) {
+      const inner = sock.userData.inner as THREE.Group;
+      inner.scale.x = d[0] < 0 ? -1 : 1;
+      inner.rotation.y = d[1] > 0 ? -0.9 : d[1] < 0 ? 0.9 : 0;
+    }
+    L.shelter.forEach((g, i) => (g.visible = i === dir));
+    // where the coming gust would carry you if you waited here
+    const to = this.gustIn === 1 ? gustTo(this.pos, d, this.cellAt, (c) => this.walkable(c)) : null;
+    if (L.gustMark) {
+      L.gustMark.visible = !!to;
+      if (to) L.gustMark.position.copy(toWorld(to[0], to[1], LAND_Y + 0.02));
+    }
+  }
+
+  private windText() {
+    const arrow = '→↓←↑'[this.gusts % WIND.length];
+    return tr(`Next gust ${arrow} in ${hops(this.gustIn)}`, `Следующий порыв ${arrow} через ${hops(this.gustIn)}`);
+  }
+
+  /**
+   * One move has passed: the wind counts down, and every few moves a gust blows. It pushes you a cell
+   * downwind, or right across a gully, unless something just upwind shelters you. In Gentle mode it only
+   * carries you when you're standing still on purpose. Returns true when it carried you over a gully.
+   */
+  private async windStep(waited: boolean) {
+    this.gustIn--;
+    if (this.gustIn > 0) {
+      this.showWind();
+      this.refreshQuests();
+      return false;
+    }
+    const d = WIND[this.gusts % WIND.length];
+    this.gusts++;
+    this.gustIn = GUST_EVERY;
+    this.onGust(d);
+    this.sound.gust();
+    const to = this.gentle && !waited ? null : gustTo(this.pos, d, this.cellAt, (c) => this.walkable(c));
+    let ride = false;
+    if (to) {
+      ride = manhattan(to, this.pos) > 1;
+      this.busy = true;
+      const from = this.player.position.clone(), end = toWorld(to[0], to[1], this.cellY(to));
+      this.face(to);
+      const lift = ride ? 0.85 : 0.16;
+      await tween(ride ? 500 + 160 * manhattan(to, this.pos) : 280, (k) => {
+        this.player.position.lerpVectors(from, end, k);
+        this.player.position.y += Math.sin(Math.PI * k) * lift;
+        this.hopper.rotation.z = Math.sin(k * Math.PI * (ride ? 4 : 2)) * (ride ? 0.35 : 0.2);
+      }, easeInOut);
+      this.hopper.rotation.z = 0;
+      this.pos = to;
+      this.busy = false;
+      this.collectHere();
+    }
+    this.showWind();
+    this.refreshQuests();
+    if (!to) return false;
+    if (ride) {
+      this.sound.chime([0, 7, 12]);
+      this.ui.toast(tr('Wheee! The wind carried you right over the gully!', 'Уиии! Ветер перенёс тебя прямо через овраг!'));
+      return true;
+    }
+    if (!this.windTold) {
+      this.windTold = true;
+      this.ui.toast(tr('Whoosh! A gust pushed you along. The teal leaves show where you are sheltered.', 'Ффух! Порыв подтолкнул тебя. Бирюзовые листики показывают, где можно укрыться.'));
+    }
+    this.nudged = true;
+    return false;
+  }
+
+  private async introAutumn() {
+    const { nar, pip, pebble, tuck, grim } = this.S;
+    this.showWind();
+    await this.ui.say([
+      [nar, tr('Over the page, autumn had painted the bluffs red and gold, and the wind was in a playful mood.', 'А за страницей осень раскрасила утёсы в красный и золотой, и ветер был в игривом настроении.')],
+      [tuck, tr('Leaves! Hundreds of them, and every one a different colour!', 'Листья! Сотни листьев, и все разного цвета!')],
+      [pebble, tr('Look, the geese are gathering on the headland. They are getting ready to fly south for the winter.', 'Смотрите, гуси собираются на мысу. Они готовятся улететь на юг на зиму.')],
+    ]);
+    this.sound.splash(0.6);
+    await this.ui.say([
+      [grim, tr("Hello, friends! I wanted to give the geese a goodbye they'd never forget, so I blew my biggest spout ever. FWOOSH!", 'Привет, друзья! Я хотел устроить гусям такие проводы, чтобы они их никогда не забыли, и выпустил самый большой фонтан в своей жизни. ФШШУХ!')],
+      [grim, tr("...and little Fluff, the youngest gosling, got such a fright that she fluttered off into the bluffs. Now she can't find her way back, and the flock leaves today.", '...А малышка Пушинка, самая младшая в стае, так испугалась, что упорхнула в утёсы. Теперь она не может найти дорогу назад, а стая улетает сегодня.')],
+      [pip, tr('Oh, Grimfin...', 'Ох, Гримфин...')],
+    ]);
+    const r = await this.ui.ask(grim, tr('It was my fault. Will you forgive me?', 'Это я виноват. Вы меня простите?'), [tr('Of course, Grimfin', 'Конечно, Гримфин'), tr('You frightened her!', 'Ты же её напугал!')]);
+    await this.ui.say(r === 0
+      ? [[grim, tr("Thank you. I'll help put it right, I promise.", 'Спасибо. Я помогу всё исправить, обещаю.')]]
+      : [
+        [grim, tr("I did. Next time I'll look who's nearby before I go FWOOSH.", 'Напугал. В следующий раз я сначала посмотрю, кто рядом, а потом уже ФШШУХ.')],
+        [pebble, tr("Being sorry and helping is what counts. Let's find her together.", 'Главное, что тебе жаль и ты помогаешь. Давайте найдём её вместе.')],
+      ]);
+    this.kiteMet = true;
+    await this.ui.say([
+      [grim, tr("I saw her from the water: she's on a little ledge in the middle of the big gully. Nobody can walk there. Only the wind can carry you.", 'Я видел её с воды: она на маленьком уступе посреди большого оврага. Пешком туда не дойти. Туда может донести только ветер.')],
+      [pip, tr('And a gust snatched my kite! It landed on the rock in the middle of the little gully.', 'А у меня порыв ветра вырвал змея! Он упал на скалу посреди маленького оврага.')],
+      [pebble, tr('Watch the windsock in the corner! It points where the next gust will blow, and the dots count down the hops until it comes.', 'Следи за ветроуказателем в углу! Он показывает, куда подует следующий порыв, а точки считают ходы до него.')],
+      [pebble, tr("Stand behind a rock or a tree and the gust can't push you. The teal leaves on the ground show the safe spots.", 'Встань за камень или дерево, и порыв тебя не сдвинет. Бирюзовые листики на земле показывают, где можно укрыться.')],
+      [tuck, tr('Or stand right at the edge of a gully, and let the wind carry you across like a leaf. Wheee!', 'А можно встать на самый край оврага, и ветер перенесёт тебя, как листик. Уиии!')],
+      [nar, touch
+        ? tr('Every hop brings the next gust closer. Tap where you stand, or the ⏳ button, to wait for it. An orange square shows where it will carry you.', 'Каждый прыжок приближает следующий порыв. Чтобы подождать, нажми на себя или на кнопку ⏳. Оранжевый квадратик покажет, куда тебя унесёт.')
+        : tr('Every hop brings the next gust closer. Click where you stand, press Space or the ⏳ button to wait for it. An orange square shows where it will carry you.', 'Каждый прыжок приближает следующий порыв. Чтобы подождать, нажми на себя, на пробел или на кнопку ⏳. Оранжевый квадратик покажет, куда тебя унесёт.')],
+    ]);
+    this.refreshQuests();
+  }
+
+  private async talkAutumn(who: string) {
+    const { pip, pebble, tuck } = this.S;
+    const L = this.level!;
+    if (who === 'pip' && this.inv.has('kite')) {
+      this.inv.delete('kite');
+      this.kiteHelped = true;
+      this.refreshInventory();
+      this.sound.chime([0, 4, 7, 12]);
+      this.hearts(L.actors.get('pip')!.position, 6);
+      await this.ui.say([[pip, tr("My kite! Thank you! I'll fly it at the winter festival, high enough for everyone to see.", 'Мой змей! Спасибо! Я запущу его на зимнем празднике, так высоко, чтобы все видели.')]]);
+      this.refreshQuests();
+      return;
+    }
+    if (this.farewellDone && who !== 'tuck') return this.autumnEnd();
+    if (who === 'pip') {
+      return this.ui.say([[pip, this.kiteHelped
+        ? tr('Look how it dances in the wind!', 'Смотри, как он танцует на ветру!')
+        : tr('Stand at the edge of the little gully and wait for a gust that blows →. It will carry you onto the rock.', 'Встань на край маленького оврага и дождись порыва →. Он донесёт тебя до скалы.')]]);
+    }
+    if (who === 'pebble') {
+      return this.ui.say([[pebble, pick([
+        tr('The wind turns round like a clock hand: →, then ↓, then ←, then ↑.', 'Ветер поворачивается, как стрелка часов: →, потом ↓, потом ←, потом ↑.'),
+        tr('If a gust is about to push you the wrong way, hide behind something. Look for the teal leaves.', 'Если порыв вот-вот толкнёт тебя не туда, спрячься за чем-нибудь. Ищи бирюзовые листики.'),
+        tr('Fluff is so small. She must be very frightened out there.', 'Пушинка такая маленькая. Ей, наверное, очень страшно там одной.'),
+      ])]]);
+    }
+    return this.ui.say([[tuck, this.farewellDone
+      ? tr("I'll keep the reddest leaf in the scrapbook, to remember the geese.", 'Самый красный листик я положу в альбом, на память о гусях.')
+      : tr("I'm collecting the prettiest leaves for our scrapbook! This one is redder than a lingonberry.", 'Я собираю самые красивые листья для нашего альбома! Вот этот краснее брусники.')]]);
+  }
+
+  private async talkGrimAutumn() {
+    const { grim } = this.S;
+    return this.ui.say([[grim, this.fluffCarried || this.farewellDone
+      ? tr("You found her! Oh, I'm so glad.", 'Ты её нашла! Ой, как я рад.')
+      : tr('She is on the ledge in the big gully. Stand at the edge and ride a gust →!', 'Она на уступе в большом овраге. Встань на край и лети на порыве →!')]]);
+  }
+
+  private async talkFluff() {
+    const { fluff } = this.S;
+    const L = this.level!;
+    await this.ui.say([[fluff, tr("Peep! The big FWOOSH scared me, and the wind blew me all the way here. Now I can't get back to Mama!", 'Пи! Большой ФШШУХ меня напугал, и ветер занёс меня сюда. А теперь я не могу вернуться к маме!')]]);
+    await this.ui.ask(fluff, tr('Can I ride with you?', 'Можно мне с тобой?'), [tr('Hop into my hood!', 'Залезай ко мне в капюшон!'), tr('Hold on tight!', 'Держись крепче!')]);
+    this.fluffCarried = true;
+    const c = L.actorCell.get('fluff')!;
+    const pv = L.actors.get('fluff')!;
+    L.actors.delete('fluff');
+    L.actorCell.delete('fluff');
+    L.grid[c[1]][c[0]] = '.';
+    this.flyAway(pv);
+    const ride = makeCutout(this.art.fluff, 0.26, 4);
+    ride.position.set(-0.2, 0.58, -0.04);
+    ride.scale.x = -1; // she looks the way you're going
+    this.facing.add(ride);
+    this.fluffRide = ride;
+    this.sound.chime([0, 4, 7, 12]);
+    this.hearts(this.player.position, 5);
+    this.makeShelter(L);
+    this.showWind();
+    this.ui.toast(tr('Fluff is snug in your hood. Now to the headland: from the bottom of the ledge, a gust ↓ will carry you there.', 'Пушинке тепло и уютно в капюшоне. Теперь на мыс: с нижнего края уступа порыв ↓ донесёт тебя туда.'));
+    this.refreshQuests();
+  }
+
+  private async talkPtarmigan() {
+    const { ptarmigan } = this.S;
+    const L = this.level!;
+    if (this.lingonHelped) return this.ui.say([[ptarmigan, tr("Jam for your festival! I won't forget.", 'Варенье к вашему празднику! Я не забуду.')]]);
+    const lines: Line[] = [];
+    if (!this.ptarmiganMet) {
+      this.ptarmiganMet = true;
+      lines.push([ptarmigan, tr('Oh dear, oh dear! I picked lingonberries all autumn for my winter larder, and the wind blew every sprig away. Could you find three?', 'Ох, батюшки! Я всю осень собирала бруснику на зиму, а ветер раскидал все веточки. Найдёшь три?')]);
+    }
+    const carrying = this.lingonFound - this.lingonGiven;
+    if (carrying > 0) {
+      this.lingonGiven += carrying;
+      this.refreshInventory();
+      this.sound.chime([0, 4, 7]);
+      if (this.lingonGiven >= 3) {
+        this.lingonHelped = true;
+        this.hearts(L.actors.get('ptarmigan')!.position, 6);
+        lines.push([ptarmigan, tr("All three! I'll make lingonberry jam, and save a jar for your winter festival.", 'Все три! Я сварю брусничное варенье и оставлю баночку к вашему зимнему празднику.')]);
+      } else {
+        lines.push([ptarmigan, tr(`Lovely! That's ${this.lingonGiven} of 3.`, `Чудесно! Уже ${this.lingonGiven} из 3.`)]);
+      }
+    } else if (!lines.length) {
+      lines.push([ptarmigan, tr(`${this.lingonGiven} of 3 sprigs. The wind scattered them all over the bluffs.`, `Веточек ${this.lingonGiven} из 3. Ветер разбросал их по всем утёсам.`)]);
+    }
+    await this.ui.say(lines);
+    this.refreshQuests();
+  }
+
+  private async talkGoose() {
+    const { goose } = this.S;
+    if (!this.fluffCarried) {
+      return this.ui.say([[goose, tr("Have you seen my littlest, Fluff? We can't fly south without her.", 'Вы не видели мою младшенькую, Пушинку? Мы не можем улететь на юг без неё.')]]);
+    }
+    return this.farewell();
+  }
+
+  /** Fluff goes home, everyone says goodbye, and the geese fly south over the page. */
+  private async farewell() {
+    const { goose, fluff, grim, pip, pebble, tuck, nar } = this.S;
+    const L = this.level!;
+    this.busy = true;
+    this.keep();
+    this.fluffCarried = false;
+    const mama = L.actors.get('goose')!;
+    // Fluff hops down from your hood to her mama
+    if (this.fluffRide) this.facing.remove(this.fluffRide);
+    this.fluffRide = null;
+    const baby = this.stand(L, this.art.fluff, 0.36, mama.position.clone().add(new THREE.Vector3(-0.45, 0, 0.3)), 0, 4);
+    baby.visible = true;
+    baby.rotation.x = 0;
+    this.sound.chime([0, 4, 7, 12, 16]);
+    this.hearts(mama.position, 9);
+    await this.ui.say([
+      [goose, tr('Fluff! My littlest! Oh, thank you, thank you.', 'Пушинка! Моя младшенькая! Ох, спасибо тебе, спасибо.')],
+      [fluff, tr('Mama, I rode in a hood! And I flew over a gully on the wind!', 'Мама, я ехала в капюшоне! И перелетела через овраг на ветру!')],
+    ]);
+    // the friends come round the point on Grimfin's back, and he waits just offshore
+    const spots = ([[19, 11], [18, 11], [18, 12], [19, 12], [17, 12]] as Cell[]).filter((c) => !same(c, this.pos));
+    const who: [string, string][] = [['pip', 'A'], ['pebble', 'B'], ['tuck', 't']];
+    await this.grimSwim(L.def.wind!.farewell);
+    for (const [i, [id, ch]] of who.entries()) {
+      const pv = L.actors.get(id)!;
+      const old = L.actorCell.get(id)!;
+      const to = spots[i];
+      await tween(160, (k) => pv.scale.setScalar(Math.max(0.001, 1 - k)), easeIn);
+      L.grid[old[1]][old[0]] = '.';
+      L.grid[to[1]][to[0]] = ch;
+      L.actorCell.set(id, to);
+      pv.position.copy(toWorld(to[0], to[1], LAND_Y));
+      this.sound.fold(0.3);
+      await tween(260, (k) => pv.scale.setScalar(Math.max(0.001, k)), easeOutBack);
+    }
+    await this.ui.say([
+      [nar, tr('Grimfin gave the others a ride round the point, so they could say goodbye too.', 'Гримфин довёз остальных вокруг мыса, чтобы они тоже успели попрощаться.')],
+      [grim, tr("Little Fluff, I'm very sorry I frightened you with my spout.", 'Малышка Пушинка, прости, что я напугал тебя своим фонтаном.')],
+      [fluff, tr("That's alright, Uncle Grimfin. It was a very big spout. And a little bit beautiful.", 'Ничего, дядя Гримфин. Фонтан был очень большой. И даже немножко красивый.')],
+      [goose, tr('Now we can fly south together. Thank you all, and you too, Grimfin.', 'Теперь мы можем лететь на юг все вместе. Спасибо вам всем, и тебе тоже, Гримфин.')],
+      [tuck, tr('Will you come back?', 'А вы вернётесь?')],
+      [goose, tr('Every spring, when the snow melts. Look up and listen for us.', 'Каждую весну, когда растает снег. Смотрите в небо и слушайте.')],
+    ]);
+    // up and away, one after another, over the top of the page
+    const flyers = [mama, baby, ...[...L.actors.entries()].filter(([id]) => id.startsWith('flock:')).map(([, f]) => f)];
+    for (const [id, c] of [...L.actorCell.entries()]) {
+      if (id === 'goose' || id.startsWith('flock:')) {
+        L.grid[c[1]][c[0]] = '.';
+        L.actorCell.delete(id);
+      }
+    }
+    this.camWide = true;
+    await Promise.all(flyers.map((f, i) => {
+      const p0 = f.position.clone();
+      return wait(i * 260).then(() => {
+        this.sound.honk();
+        return tween(2600, (k) => {
+          f.position.set(p0.x - k * 9 - Math.sin(k * 6) * 0.2, p0.y + k * 6, p0.z - k * 7);
+          (f.userData.inner as THREE.Group).rotation.z = Math.sin(k * 20) * 0.12;
+        }, easeIn);
+      }).then(() => (f.visible = false));
+    }));
+    this.camWide = false;
+    this.makeShelter(L);
+    this.showWind();
+    await this.ui.say([
+      [pebble, tr('Goodbye! Fly safe!', 'До свидания! Счастливого пути!')],
+      [tuck, tr("I'll miss them.", 'Я буду по ним скучать.')],
+      [pebble, tr("Me too. We only miss the ones we love. That's how you know they were good friends.", 'Я тоже. Скучают только по тем, кого любят. Значит, они были хорошими друзьями.')],
+      [pip, tr('Brr. Did anyone else feel that? The wind is getting cold.', 'Брр. Чувствуете? Ветер становится холодным.')],
+    ]);
+    this.farewellDone = true;
+    this.refreshQuests();
+    await this.autumnEnd();
+  }
+
+  private async autumnEnd() {
+    const { tuck, nar } = this.S;
+    this.busy = true;
+    const waiting = !this.kiteHelped || !this.lingonHelped;
+    const choice = await this.ui.ask(tuck, waiting
+      ? tr("The geese are on their way. It's getting chilly... I wonder what comes next. Somebody might still need us here, though. Turn the page anyway?", 'Гуси уже в пути. Становится зябко... Интересно, что дальше? Но здесь ещё кому-то может быть нужна помощь. Всё равно перевернём страницу?')
+      : tr("The geese are on their way. It's getting chilly... I wonder what comes next. Shall we turn the page?", 'Гуси уже в пути. Становится зябко... Интересно, что дальше? Перевернём страницу?'),
+    [tr('Turn the page', 'Перевернуть страницу'), tr('Not yet', 'Ещё нет')]);
+    if (choice === 0) {
+      await this.ui.say([[nar, tr('And so the friends turned the page, toward the first frost...', 'И друзья перевернули страницу, навстречу первым заморозкам...')]]);
+      this.finish?.();
+    } else {
+      this.busy = false;
+    }
+  }
+
+  // ---------------------------------------------------------------- first frost
+
+  /** Freeze (or thaw) every lake cell to match the frost ring and the lit lanterns, and outline the next ring. */
+  private applyFrost(instant: boolean) {
+    const L = this.level!;
+    const level = frostLevel(this.frostTurn);
+    const lit = [...L.lamps.values()].filter((l) => l.lit).map((l) => l.cell);
+    const hole = L.def.frost!.grim;
+    let froze = false;
+    for (const ice of L.ice.values()) {
+      const [x, z] = ice.cell;
+      const ring = L.frostRing[z][x];
+      const f = isFrozen(ice.cell, ice.ch, ring, level, lit, hole);
+      ice.outline.visible = !f && isFrozen(ice.cell, ice.ch, ring, level + 1, lit, hole);
+      L.grid[z][x] = f ? '_' : ice.ch;
+      const pg = ice.plate;
+      if (instant) {
+        pg.visible = f;
+        pg.scale.setScalar(1);
+      } else if (f !== ice.frozen) {
+        if (f) {
+          froze = true;
+          pg.visible = true;
+          tween(420, (k) => pg.scale.setScalar(Math.max(0.001, k)), easeOutBack);
+        } else {
+          tween(420, (k) => pg.scale.setScalar(Math.max(0.001, 1 - k)), easeIn).then(() => {
+            if (!ice.frozen) pg.visible = false;
+            else pg.scale.setScalar(1);
+          });
+        }
+      }
+      ice.frozen = f;
+    }
+    if (froze) {
+      this.sound.crack(0.3);
+      this.sound.chime([12, 16, 19]);
+    }
+  }
+
+  /** One move has passed: every few moves the frost creeps out another ring. */
+  private frostStep() {
+    const before = frostLevel(this.frostTurn);
+    this.frostTurn++;
+    this.applyFrost(frostLevel(this.frostTurn) === before);
+    this.refreshQuests();
+  }
+
+  private setLamp(l: { pv: THREE.Group; lit: boolean; light: THREE.PointLight }, on: boolean) {
+    l.lit = on;
+    const [off, glow] = l.pv.userData.faces as THREE.Object3D[];
+    off.visible = !on;
+    glow.visible = on;
+    l.light.intensity = on ? 2.4 : 0;
+  }
+
+  private async lightLamp(id: string) {
+    const { nar } = this.S;
+    const L = this.level!;
+    const l = L.lamps.get(id)!;
+    if (l.lit) return this.ui.say([[nar, tr('The lantern glows warm, and the water beside it stays open.', 'Фонарь светит тепло, и вода рядом с ним не замерзает.')]]);
+    const here = L.ice.get(key(this.pos));
+    if (here?.ch === ')' && here.frozen && manhattan(l.cell, this.pos) <= 2) {
+      return this.ui.toast(tr('Step onto the bank first, or the melting ice will give you wet feet!', 'Сначала встань на берег, а то лёд растает, и ноги промокнут!'));
+    }
+    this.setLamp(l, true);
+    this.sound.flare();
+    this.hearts(l.pv.position, 3);
+    this.applyFrost(false);
+    const n = [...L.lamps.values()].filter((x) => x.lit).length;
+    if (n === L.lamps.size) return this.freeGrimfin();
+    this.ui.toast(tr(`A lantern lit! ${n}/${L.lamps.size}. The ice beside it melts back into water.`, `Фонарь зажжён! ${n}/${L.lamps.size}. Лёд рядом с ним снова становится водой.`));
+    this.refreshQuests();
+  }
+
+  private async introFrost() {
+    const { nar, pip, pebble, tuck, grim } = this.S;
+    await this.ui.say([
+      [nar, tr('Over the page, the nights grew long. The first frost crept across the lake, and the stars came out to watch.', 'А за страницей ночи стали длинными. Первый мороз пополз по озеру, и звёзды вышли посмотреть.')],
+      [tuck, tr("It's so quiet. Listen, the ice is singing!", 'Как тихо. Слушайте, лёд поёт!')],
+    ]);
+    this.sound.splash(0.6);
+    await this.ui.say([
+      [grim, tr('Help! Friends! Over here!', 'Помогите! Друзья! Я здесь!')],
+      [grim, tr('I took a shortcut up the river to watch the northern lights from the lake. But the frost is closing in, and the channel back to the sea is freezing over!', 'Я срезал путь по реке в озеро, чтобы посмотреть на северное сияние. А мороз всё ближе, и протока к морю замерзает!')],
+      [grim, tr("I'm paddling round and round to keep this hole open, but I can't hold the whole channel.", 'Я плаваю по кругу, чтобы эта полынья не замёрзла, но всю протоку мне не удержать.')],
+      [pebble, tr("The owl's lanterns! There are three posts along the channel. Their warmth keeps the water from freezing.", 'Фонари совы! Вдоль протоки стоят три фонаря. Их тепло не даёт воде замёрзнуть.')],
+      [pip, tr("But the lake is in the way. The new ice is slippery: once you start sliding, you won't stop until something stops you!", 'Но на пути озеро. Новый лёд скользкий: как разгонишься — не остановишься, пока во что-нибудь не упрёшься!')],
+      [pebble, tr('The frost spreads out from every shore, a ring at a time. The dashed lace shows where it freezes next.', 'Мороз ползёт от каждого берега, кольцо за кольцом. Пунктирное кружево показывает, где замёрзнет дальше.')],
+      [nar, touch
+        ? tr('Every hop lets the frost creep further. Tap where you stand, or the ⏳ button, to wait for it.', 'С каждым прыжком мороз ползёт дальше. Чтобы подождать, нажми на себя или на кнопку ⏳.')
+        : tr('Every hop lets the frost creep further. Click where you stand, press Space or the ⏳ button to wait for it.', 'С каждым прыжком мороз ползёт дальше. Чтобы подождать, нажми на себя, на пробел или на кнопку ⏳.')],
+    ]);
+    this.refreshQuests();
+  }
+
+  private async talkFrost(who: string) {
+    const { pip, pebble, tuck } = this.S;
+    if (this.auroraSeen) return this.frostEnd();
+    if (this.grimFree) {
+      return this.ui.say([[who === 'pip' ? pip : who === 'tuck' ? tuck : pebble, tr("Up the owl's hill! The lights are starting!", 'На холм совы! Сияние начинается!')]]);
+    }
+    if (who === 'pip') {
+      return this.ui.say([[pip, pick([
+        tr('Rocks frozen in the ice make good brakes. So do the little islands.', 'Камни во льду — хорошие тормоза. И островки тоже.'),
+        tr('If the ice doesn\'t reach far enough yet, wait a little. It grows every few hops.', 'Если лёд ещё не дотянулся, подожди немножко. Он растёт каждые несколько ходов.'),
+      ])]]);
+    }
+    if (who === 'tuck') return this.ui.say([[tuck, tr('My flippers are cold. But look how the ice sparkles!', 'Ласты мёрзнут. Зато как лёд сверкает!')]]);
+    return this.ui.say([[pebble, tr('One lantern on each side of the channel, and one at the far end, by the sea.', 'Один фонарь с этой стороны протоки, один с той, и ещё один в самом конце, у моря.')]]);
+  }
+
+  private async talkGrimFrost() {
+    const { grim } = this.S;
+    return this.ui.say([[grim, this.grimFree
+      ? tr("Thank you! I'll watch the lights from the channel, right beside you.", 'Спасибо! Я буду смотреть на сияние из протоки, прямо рядом с вами.')
+      : tr('Round and round and round... The lanterns, please!', 'Кругом, кругом, кругом... Фонари, пожалуйста!')]]);
+  }
+
+  /** All three lanterns lit: the channel is open water again, and Grimfin swims free. */
+  private async freeGrimfin() {
+    const { grim, pebble } = this.S;
+    const L = this.level!;
+    this.busy = true;
+    this.sound.chime([0, 4, 7, 12, 16]);
+    await this.ui.say([[grim, tr("The channel's open! I can feel the sea!", 'Протока открыта! Я чувствую море!')]]);
+    await this.grimSwim([23, 7]);
+    await wait(500);
+    await this.grimSwim([20, 7]);
+    this.hearts(L.actors.get('grim')!.position, 6);
+    await this.ui.say([[grim, tr('I took a shortcut without telling anyone, and you all had to come out in the cold to rescue me.', 'Я срезал путь, никому не сказав, и вам всем пришлось выйти на мороз, чтобы меня спасать.')]]);
+    const r = await this.ui.ask(grim, tr("I'm sorry I gave you such a fright. Will you forgive me?", 'Простите, что я вас так напугал. Вы меня простите?'), [tr('Of course, Grimfin', 'Конечно, Гримфин'), tr('You had us so worried!', 'Мы так за тебя волновались!')]);
+    await this.ui.say(r === 0
+      ? [[grim, tr('You are the best friends a silly orca ever had.', 'Вы самые лучшие друзья, какие только бывают у глупенькой косатки.')]]
+      : [
+        [grim, tr("I know. Next time I'll ask before I take a shortcut.", 'Знаю. В следующий раз я сначала спрошу, а потом уже буду срезать путь.')],
+        [pebble, tr("We're just glad you're safe.", 'Главное, что ты цел.')],
+      ]);
+    await this.ui.say([[grim, tr("Look up! The lights are beginning. Go up the owl's hill, quick!", 'Смотрите вверх! Начинается сияние. Скорее на холм совы!')]]);
+    // on the far bank from the hill: he gives you a ride over the open channel
+    if (this.pos[1] > L.def.frost!.grim[1]) {
+      await this.ui.say([[grim, tr("Hop on, I'll carry you across!", 'Залезай, я перевезу тебя на тот берег!')]]);
+      const to: Cell = [this.pos[0], L.def.frost!.grim[1] - 1];
+      if (L.grid[to[1]][to[0]] !== '.') to[0] = 19;
+      const a = this.player.position.clone(), mid = toWorld(this.pos[0], L.def.frost!.grim[1], 0.35), b = toWorld(to[0], to[1], LAND_Y);
+      this.sound.splash(0.5);
+      await tween(450, (k) => this.player.position.lerpVectors(a, mid, k), easeOut);
+      await tween(450, (k) => {
+        this.player.position.lerpVectors(mid, b, k);
+        this.player.position.y += Math.sin(Math.PI * k) * 0.3;
+      }, easeIn);
+      this.pos = to;
+    }
+    this.grimFree = true;
+    this.busy = false;
+    this.refreshQuests();
+  }
+
+  private async talkOwl() {
+    const { owl } = this.S;
+    const L = this.level!;
+    if (this.inv.has('chart')) {
+      this.inv.delete('chart');
+      this.chartHelped = true;
+      this.refreshInventory();
+      this.sound.chime([0, 4, 7, 12]);
+      this.hearts(L.actors.get('owl')!.position, 6);
+      await this.ui.say([[owl, tr('My star chart! Hoo, thank you. Now I can tell you every star by name. Come up the hill when the lights begin.', 'Моя звёздная карта! Ух, спасибо. Теперь я назову тебе каждую звезду. Поднимайся на холм, когда начнётся сияние.')]]);
+      this.refreshQuests();
+      return;
+    }
+    if (this.chartHelped) return this.ui.say([[owl, tr('Hoo-hoo. Soon, soon.', 'Ух-ху. Скоро, скоро.')]]);
+    if (!this.owlMet) {
+      this.owlMet = true;
+      await this.ui.say([
+        [owl, tr('Hoo! Welcome, little ones. Tonight the sky will dance: the first lights of winter.', 'Ух! Добро пожаловать, малыши. Сегодня небо будет танцевать: первое сияние зимы.')],
+        [owl, tr('But the wind took my star chart, and now it lies on the island in the middle of the lake. Without it I muddle up all the stars!', 'Но ветер унёс мою звёздную карту, и теперь она лежит на островке посреди озера. Без неё я путаю все звёзды!')],
+      ]);
+      this.refreshQuests();
+      return;
+    }
+    return this.ui.say([[owl, tr('The island in the middle of the lake, little one. Mind the slippery ice.', 'На островке посреди озера, малышка. Осторожнее, лёд скользкий.')]]);
+  }
+
+  private async talkLemming() {
+    const { lemming } = this.S;
+    const L = this.level!;
+    if (this.nestHelped) return this.ui.say([[lemming, tr('Shh... the pups are fast asleep in the softest nest on the page.', 'Тсс... малыши крепко спят в самом мягком гнёздышке на странице.')]]);
+    const lines: Line[] = [];
+    if (!this.nestMet) {
+      this.nestMet = true;
+      lines.push([lemming, tr("Oh, hello! The snow is coming, and our nest is so thin. Four little pups, and not a scrap of fluff to keep them warm! Could you find three tufts of cotton grass? They grow on the islands.", 'Ой, здравствуй! Скоро снег, а гнёздышко у нас совсем тоненькое. Четверо малышей, и ни пушинки, чтобы их согреть! Найдёшь три пучка пушицы? Она растёт на островках.')]);
+    }
+    const carrying = this.tuftsFound - this.tuftsGiven;
+    if (carrying > 0) {
+      this.tuftsGiven += carrying;
+      this.refreshInventory();
+      this.sound.chime([0, 4, 7]);
+      if (this.tuftsGiven >= 3) {
+        this.nestHelped = true;
+        this.hearts(L.actors.get('lemming')!.position, 6);
+        lines.push([lemming, tr('Three! The softest nest on the whole page. Sleep tight, my darlings.', 'Три! Самое мягкое гнёздышко на всей странице. Спите сладко, мои хорошие.')]);
+      } else {
+        lines.push([lemming, tr(`So soft! That's ${this.tuftsGiven} of 3.`, `Какая мягкая! Уже ${this.tuftsGiven} из 3.`)]);
+      }
+    } else if (!lines.length) {
+      lines.push([lemming, tr(`${this.tuftsGiven} of 3 tufts. They grow on the little islands in the lake.`, `Пучков ${this.tuftsGiven} из 3. Пушица растёт на островках в озере.`)]);
+    }
+    await this.ui.say(lines);
+    this.refreshQuests();
+  }
+
+  private auroraSeen = false;
+
+  /** Everyone on the owl's hill, quiet, watching the northern lights. */
+  private async auroraScene() {
+    const { nar, owl, pip, pebble, tuck, grim } = this.S;
+    const L = this.level!;
+    this.busy = true;
+    // the friends come up the hill to sit beside you
+    const spots = ([[20, 4], [21, 4], [22, 3], [22, 4], [19, 3]] as Cell[]).filter((c) => !same(c, this.pos) && L.grid[c[1]][c[0]] === '.');
+    const who: [string, string][] = [['pip', 'A'], ['pebble', 'B'], ['tuck', 't']];
+    for (const [i, [id, ch]] of who.entries()) {
+      const pv = L.actors.get(id), old = L.actorCell.get(id), to = spots[i];
+      if (!pv || !old || !to) continue;
+      await tween(160, (k) => pv.scale.setScalar(Math.max(0.001, 1 - k)), easeIn);
+      L.grid[old[1]][old[0]] = '.';
+      L.grid[to[1]][to[0]] = ch;
+      L.actorCell.set(id, to);
+      pv.position.copy(toWorld(to[0], to[1], LAND_Y));
+      this.sound.fold(0.3);
+      await tween(260, (k) => pv.scale.setScalar(Math.max(0.001, k)), easeOutBack);
+    }
+    this.camWide = true;
+    tween(1600, (k) => (this.camLift = k), easeInOut);
+    tween(3000, (k) => (this.auroraGlow = k), easeInOut);
+    this.sound.chime([0, 7, 12, 16, 19]);
+    await wait(1800);
+    const lines: Line[] = [
+      [nar, tr('And then, all at once, the whole sky began to glow.', 'И вдруг всё небо засветилось.')],
+      [owl, tr('Green, like new moss in spring. Pink, like the inside of a shell. And violet, like the evening before snow.', 'Зелёный, как молодой мох весной. Розовый, как раковина изнутри. А фиолетовый — как вечер перед снегом.')],
+    ];
+    if (this.chartHelped) lines.push([owl, tr('And above them, the stars: the Great Bear, the Little Bear, and the North Star that never moves. Whenever you are lost, it shows the way home.', 'А над ними звёзды: Большая Медведица, Малая Медведица и Полярная звезда, которая никогда не сходит с места. Если заблудишься, она покажет дорогу домой.')]);
+    lines.push([pebble, tr("Let's not say anything for a while. Let's just look.", 'Давайте немножко помолчим. Просто посмотрим.')]);
+    await this.ui.say(lines);
+    // a quiet moment, with nothing to do but look
+    await wait(4500);
+    await this.ui.say([
+      [tuck, tr('...', '...')],
+      [grim, tr('This was worth the shortcut. Well... almost.', 'Ради такого стоило срезать путь. Ну... почти.')],
+      [pip, tr("It's getting colder. I think I can smell snow.", 'Становится холоднее. Кажется, пахнет снегом.')],
+    ]);
+    await tween(1400, (k) => (this.camLift = 1 - k), easeInOut);
+    this.camWide = false;
+    this.auroraSeen = true;
+    this.refreshQuests();
+    await this.frostEnd();
+  }
+
+  private async frostEnd() {
+    const { tuck, nar } = this.S;
+    this.busy = true;
+    const waiting = !this.nestHelped || !this.chartHelped;
+    const choice = await this.ui.ask(tuck, waiting
+      ? tr('Winter is coming. And winter means home. Somebody might still need us here, though. Turn the page anyway?', 'Скоро зима. А зима — это значит домой. Но здесь ещё кому-то может быть нужна помощь. Всё равно перевернём страницу?')
+      : tr('Winter is coming. And winter means home. Shall we turn the page?', 'Скоро зима. А зима — это значит домой. Перевернём страницу?'),
+    [tr('Turn the page', 'Перевернуть страницу'), tr('Not yet', 'Ещё нет')]);
+    if (choice === 0) {
+      await this.ui.say([[nar, tr('And so the friends turned the page, toward winter, and home...', 'И друзья перевернули страницу, навстречу зиме и дому...')]]);
+      this.finish?.();
+    } else {
+      this.busy = false;
+    }
+  }
+
+  // ---------------------------------------------------------------- Book Two: winter
+
+  private async introWinter() {
+    const { nar, pip, pebble, tuck, grim, puffin } = this.S;
+    const L = this.level!;
+    await this.ui.say([
+      [nar, tr('And so the year came all the way round. Snow fell on the shore again, and everyone the friends had met was coming home for the winter festival.', 'Так год прошёл полный круг. На берег снова падал снег, и все, с кем друзья познакомились за этот год, собирались домой на зимний праздник.')],
+      [tuck, tr('Home! I can almost smell the fish cake.', 'Домой! Я уже почти чувствую запах рыбного торта.')],
+    ]);
+    this.sound.splash(0.6);
+    await this.ui.say([
+      [grim, tr('Hello, friends! Everyone says I am the guest of honour tonight. Me!', 'Привет, друзья! Все говорят, что сегодня я почётный гость. Я!')],
+      [grim, tr("But after all the trouble I made this year... I'm not sure I should come.", 'Но после всех бед, что я натворил за этот год... Даже не знаю, стоит ли мне приходить.')],
+      [pebble, tr('Grimfin, every time something went wrong, you said sorry and helped put it right. Of course you should come!', 'Гримфин, каждый раз, когда что-то шло не так, ты просил прощения и помогал всё исправить. Конечно, приходи!')],
+      [grim, tr("Then... I'll swim round by sea and meet you at the harbour. See you there!", 'Тогда... я поплыву морем и встречу вас у гавани. До встречи!')],
+    ]);
+    const pv = L.actors.get('grim')!, inner = pv.userData.inner as THREE.Group;
+    this.sound.splash(0.4);
+    await tween(500, (k) => (inner.position.y = SURFACE + (DEEP - SURFACE) * k), easeIn);
+    pv.visible = false;
+    L.actorCell.delete('grim');
+    // the blizzard blows in, and the page goes white
+    this.sound.gust();
+    const fog = this.white!.mesh.material as THREE.MeshBasicMaterial;
+    this.white!.mesh.visible = true;
+    await tween(1600, (k) => {
+      fog.opacity = k;
+      this.blizzard = k;
+    }, easeInOut);
+    await this.ui.say([
+      [nar, tr('But then the wind turned, and a blizzard came whirling over the page. Everything went white.', 'Но тут ветер переменился, и над страницей закружила метель. Всё стало белым-бело.')],
+      [pip, tr("I can't see a thing! Everybody, hold on to the one in front!", 'Ничего не видно! Держитесь все друг за друга!')],
+      [puffin, tr('There you are, my dears! I came out to meet you. I hung bells on the marker posts along the path home.', 'Вот вы где, мои дорогие! Я вышла вас встречать. Я повесила колокольчики на столбики вдоль дороги домой.')],
+      [puffin, tr('Ring each one and its lantern will light, so everyone lost in the snow can follow the sound home too.', 'Позвони в каждый, и его фонарик зажжётся, чтобы все, кто заблудился в снегу, тоже пошли домой на звон.')],
+      [nar, tr('Listen for the bell, and follow the ringing note above the snow.', 'Прислушайся к колокольчику и иди за звенящей ноткой над снегом.')],
+    ]);
+    this.refreshQuests();
+  }
+
+  private async talkPuffinWinter() {
+    const { puffin } = this.S;
+    if (this.puffinWinterMet) {
+      return this.ui.say([[puffin, this.woolFound >= 3
+        ? tr('All three! Keep them safe, dear. I will knit like the wind at the festival.', 'Все три! Береги их, дорогая. На празднике я буду вязать быстрее ветра.')
+        : tr(`${this.woolFound} of 3. Bring them to the festival, dear. Teal, sky blue and ice blue!`, `Клубков ${this.woolFound} из 3. Неси их на праздник, дорогая. Бирюзовый, голубой и ледяной!`)]]);
+    }
+    this.puffinWinterMet = true;
+    const lines: Line[] = [
+      [puffin, tr("And oh dear, the blizzard snatched my wool right out of my basket! Three balls: teal, sky blue and ice blue.", 'И ой-ой, метель выхватила шерсть прямо у меня из корзинки! Три клубка: бирюзовый, голубой и ледяной.')],
+      [puffin, tr("I'm knitting Grimfin a scarf for the festival. He's never had a really long one. If you find them in the snow, bring them along to the festival.", 'Я вяжу Гримфину шарф к празднику. У него никогда не было по-настоящему длинного. Найдёшь клубки в снегу — неси их на праздник.')],
+    ];
+    if (this.woolFound > 0) lines.push([puffin, tr(`Oh! You already have ${this.woolFound}!`, `Ой! У тебя уже есть ${this.woolFound}!`)]);
+    await this.ui.say(lines);
+    this.refreshQuests();
+  }
+
+  private async talkFoxWinter() {
+    const { fox } = this.S;
+    if (this.foxHelped) return this.ui.say([[fox, tr('All three home. Now, nobody wander off before the festival!', 'Все трое дома. Теперь чтобы никто не убегал до праздника!')]]);
+    if (this.foxMet) return this.ui.say([[fox, tr(`${this.kitsFound} of 3 found. Oh, those rascals!`, `Найдено: ${this.kitsFound} из 3. Ох уж эти проказники!`)]]);
+    this.foxMet = true;
+    const lines: Line[] = [
+      [fox, tr('Oh, thank goodness, a friend! My three kits dashed off to play in the snow, and now I can\'t see them anywhere.', 'Ох, как хорошо, что ты здесь! Мои трое лисят убежали играть в снегу, и теперь я нигде их не вижу.')],
+      [fox, tr("Look for a fluffy tail poking out of the snow. They'll come bounding straight back to me.", 'Ищи, где из снега торчит пушистый хвостик. Они сразу прибегут ко мне.')],
+    ];
+    if (this.kitsFound > 0) lines.push([fox, tr(`Oh! ${this.kitsFound} of them are home already!`, `Ой! ${this.kitsFound} уже вернулись!`)]);
+    await this.ui.say(lines);
+    this.refreshQuests();
+  }
+
+  private talkGrimWinter() {
+    return this.ui.say([[this.S.grim, tr('See you at the harbour!', 'Увидимся у гавани!')]]);
+  }
+
+  /** Ring a marker bell: its lantern lights, the snow clears round it, and friends lost in the blizzard come out to follow it home. */
+  private async ringBell(id: string) {
+    const { nar, pebble, pip } = this.S;
+    const L = this.level!;
+    const bell = L.lamps.get(id)!;
+    if (bell.lit) return this.ui.say([[nar, tr('The bell rings out, clear and bright, over the snow.', 'Колокольчик звенит над снегом, звонко и ясно.')]]);
+    this.busy = true;
+    const order = this.bells.findIndex(([bid]) => bid === id);
+    for (let i = 0; i < 3; i++) wait(i * 260).then(() => this.sound.bell(0, 1.3));
+    this.setLamp(bell, true);
+    this.bellsRung++;
+    this.hearts(bell.pv.position, 4);
+    this.drawWhiteout(this.pos);
+    this.refreshQuests();
+    await wait(700);
+    await this.emerge(order, bell.cell);
+    if (this.bellsRung === L.lamps.size) {
+      this.sound.chime([0, 4, 7, 12, 16]);
+      await this.ui.say([
+        [pebble, tr('That\'s every bell! Listen... music! The festival must be just through the gate.', 'Это все колокольчики! Слышите... музыка! Праздник, наверное, сразу за воротами.')],
+      ]);
+    } else if (this.bellsRung === 1) {
+      await this.ui.say([[pip, tr("It works! And listen, there's another bell, further on.", 'Получилось! И слушайте, дальше звенит ещё один колокольчик.')]]);
+    } else {
+      this.ui.toast(tr(`A bell rings! ${this.bellsRung}/${L.lamps.size}`, `Колокольчик звенит! ${this.bellsRung}/${L.lamps.size}`));
+    }
+    this.busy = false;
+    this.refreshQuests();
+  }
+
+  /** Two friends lost in the blizzard hear a bell and come out of the snow beside it, then hurry on home. */
+  private async emerge(order: number, at: Cell) {
+    const L = this.level!;
+    const S = this.S;
+    type Guest = [string, HTMLCanvasElement, number, string, HTMLCanvasElement[]];
+    const groups: Guest[][] = [
+      [['eider', this.art.eider, 0.72, this.eiderHelped
+        ? tr('We heard the bell! The chicks hatched in their own time, just as you said. Say hello, little ones!', 'Мы услышали колокольчик! Птенцы вылупились в своё время, как ты и говорила. Поздоровайтесь, малыши!')
+        : tr('We heard the bell! Is this the way to the festival?', 'Мы услышали колокольчик! Это дорога на праздник?'), this.eiderHelped ? [cachedArt('chick', A.chick), cachedArt('chick', A.chick)] : []],
+      ['hare', this.art.hare, 0.8, this.hareHelped
+        ? tr("My burrow stayed dry and cosy all year. Thank you! I'll hop ahead and tell everyone you're coming.", 'Моя норка весь год была сухой и уютной. Спасибо! Поскачу вперёд и скажу всем, что ты идёшь.')
+        : tr("What a blizzard! I'll hop ahead and tell everyone you're coming.", 'Ну и метель! Поскачу вперёд и скажу всем, что ты идёшь.'), []]],
+      [['crab', this.art.crab, 0.42, this.crabHelped
+        ? tr('Clack-clack! My new shell is SO roomy. I brought my old flag for the festival!', 'Щёлк-щёлк! Моя новая раковина ТАКАЯ просторная. Я несу свой старый флажок на праздник!')
+        : tr('Clack-clack! I followed the bell sideways. Crabs always do.', 'Щёлк-щёлк! Я шёл на звон боком. Крабы всегда так ходят.'), []],
+      ['ptarmigan', this.art.ptarmigan, 0.64, this.lingonHelped
+        ? tr("I've got the lingonberry jam, every last drop! The wind won't take it this time.", 'Брусничное варенье со мной, до последней капельки! На этот раз ветер его не унесёт.')
+        : tr("I've a little jam left. There's always enough to share.", 'У меня осталось немножко варенья. Поделиться всегда хватит.'), []]],
+      [['owl', this.art.owl, 0.95, this.chartHelped
+        ? tr('Hoo! Above the snow clouds, the North Star is shining. Whenever you are lost, it shows the way home. And so do friends.', 'Ух! Над снежными тучами светит Полярная звезда. Если заблудишься, она покажет дорогу домой. И друзья тоже.')
+        : tr("Hoo! I couldn't see a thing until the lantern lit. Thank you, little one.", 'Ух! Я ничего не видела, пока не зажёгся фонарь. Спасибо, малышка.'), []],
+      ['lemming', this.art.lemming, 0.6, this.nestHelped
+        ? tr("The pups wanted to come too! They slept in the warm nest all autumn, and now they're wide awake.", 'Малыши тоже захотели пойти! Всю осень они спали в тёплом гнёздышке, а теперь совсем проснулись.')
+        : tr('The pups want to see the festival. Hold paws, everyone!', 'Малыши хотят на праздник. Держитесь за лапки, все!'), this.nestHelped ? [this.art.lemming, this.art.lemming] : []]],
+    ];
+    const guests = groups[order];
+    if (!guests) return;
+    // two free squares near the bell, out of your way
+    const free: Cell[] = [];
+    for (let r = 1; r <= 2 && free.length < 2; r++) {
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        const c: Cell = [at[0] + dx, at[1] + dz];
+        if (free.length < 2 && Math.abs(dx) + Math.abs(dz) === r && this.inBounds(c) && L.grid[c[1]][c[0]] === '.' && !same(c, this.pos) && !this.trail.some((t) => same(t, c))) free.push(c);
+      }
+    }
+    const shown: THREE.Group[] = [];
+    for (const [i, [id, art, h, line, kids]] of guests.entries()) {
+      const c = free[i] ?? at;
+      const pv = standee(makeCutout(art, h));
+      pv.position.copy(toWorld(c[0], c[1], LAND_Y));
+      kids.forEach((kart, j) => {
+        const kid = makeCutout(kart, kart === this.art.lemming ? 0.3 : 0.28);
+        kid.position.set((j ? 1 : -1) * 0.42, 0, 0.18);
+        pv.add(kid);
+      });
+      pv.scale.setScalar(0.001);
+      L.root.add(pv);
+      shown.push(pv);
+      this.sound.fold(0.5);
+      await tween(360, (k) => pv.scale.setScalar(Math.max(0.001, k)), easeOutBack);
+      await this.ui.say([[S[id], line]]);
+    }
+    // off they go toward home, into the snow
+    await Promise.all(shown.map((pv, i) => {
+      const a = pv.position.clone(), b = a.clone().add(new THREE.Vector3(2.5, 0, 0));
+      return tween(900, (k) => {
+        pv.position.lerpVectors(a, b, k);
+        pv.position.y = LAND_Y + Math.abs(Math.sin(k * Math.PI * 4)) * 0.12;
+        pv.scale.setScalar(Math.max(0.001, 1 - k * k));
+      }, linear, i * 150).then(() => {
+        L.root.remove(pv);
+        disposeObject(pv);
+      });
+    }));
+  }
+
+  /** Run pop-ups added to the page after it unfolded (their delays count from now), with paper sounds. */
+  private popNew(L: Level, from: number) {
+    let end = 0;
+    const beats = new Set<number>();
+    for (const p of L.pops.slice(from)) {
+      tween(p.dur, p.set, p.ease, p.delay);
+      end = Math.max(end, p.delay + p.dur);
+      beats.add(Math.round((p.delay + p.dur * 0.6) / 160));
+    }
+    for (const b of beats) wait(b * 160).then(() => this.sound.fold(0.4));
+    return wait(end + 60);
+  }
+
+  /** The gatefold behind the festival: it stands up folded, then opens out to show the year's photos. */
+  private makeBackdrop(L: Level) {
+    const W = L.def.winter!;
+    const c = makeCanvas(1600, 800);
+    const pages = LEVELS.filter((l) => l.book === 2 && l.id !== 'winter');
+    const caps = pages.map((l) => tr(...({ spring: ['Spring', 'Весна'], summer: ['Summer', 'Лето'], autumn: ['Autumn', 'Осень'], frost: ['First Frost', 'Первые заморозки'] } as Record<string, Pair>)[l.id]));
+    const imgs: (HTMLImageElement | null)[] = pages.map(() => null);
+    const texL = canvasTex(c), texR = canvasTex(c);
+    texL.repeat.set(0.5, 1);
+    texR.repeat.set(0.5, 1);
+    texR.offset.x = 0.5;
+    const draw = () => {
+      A.festivalBackdrop(c, imgs, caps, tr('Winter Festival', 'Зимний праздник'));
+      texL.needsUpdate = texR.needsUpdate = true;
+    };
+    draw();
+    const book = loadScrapbook();
+    pages.forEach((l, i) => {
+      const url = book[l.id]?.photo;
+      if (!url) return;
+      const img = new Image();
+      img.onload = () => {
+        if (this.level !== L) return;
+        imgs[i] = img;
+        draw();
+      };
+      img.src = url;
+    });
+    const leaf = (tex: THREE.Texture, dx: number) => {
+      const geo = new THREE.PlaneGeometry(4, 4).translate(dx, 2, 0);
+      const front = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35 }));
+      const back = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: 0.95, side: THREE.BackSide }));
+      front.castShadow = true;
+      const g = new THREE.Group();
+      g.add(front, back);
+      return g;
+    };
+    const pivot = new THREE.Group();
+    const hinge = new THREE.Group();
+    pivot.add(leaf(texL, -2));
+    hinge.add(leaf(texR, 2));
+    pivot.add(hinge);
+    pivot.position.set(toWorld(W.tree[0] + 0.5, 0).x, 0, BACK_Z + 0.55);
+    L.root.add(pivot);
+    // stands up still folded, then the right-hand leaf swings open
+    this.addPop(L, 0, 700, easeOutBack, (k) => {
+      pivot.visible = k > 0.02;
+      pivot.rotation.x = (-Math.PI / 2) * (1 - k);
+    });
+    this.addPop(L, 750, 1000, easeInOut, (k) => (hinge.rotation.y = -Math.PI * (1 - k)));
+  }
+
+  /** The very end of Book Two: the blizzard blows out and the winter festival pops up, with everyone there. */
+  private async festival() {
+    const { nar, pip, pebble, tuck, grim, puffin, fox, walrus, bobble, ptarmigan, eider } = this.S;
+    const L = this.level!;
+    const W = L.def.winter!;
+    this.busy = true;
+    this.marker.visible = false;
+    await this.ui.say([[nar, tr('As the friends stepped through the gate, the blizzard blew itself out, and the snow began to fall softly instead.', 'Едва друзья прошли через ворота, метель утихла, и снег стал падать тихо-тихо.')]]);
+    // the snow settles, the whiteout lifts and evening falls
+    const fog = this.white!.mesh.material as THREE.MeshBasicMaterial;
+    this.sound.chime([0, 4, 7, 12, 16]);
+    tween(2400, (k) => {
+      this.blizzard = 1 - k;
+      fog.opacity = 1 - k;
+    }, easeInOut).then(() => (this.white!.mesh.visible = false));
+    tween(3200, (k) => (this.dusk = 0.75 * k), easeInOut);
+    for (const n of this.bellNotes) n.visible = false;
+    this.focusAt = toWorld(W.tree[0], W.tree[1] + 1.6, 0);
+    this.festPts = [toWorld(W.tree[0] - 4, 0), toWorld(W.tree[0] + 4, 0), toWorld(W.tree[0] - 4, 7), toWorld(W.tree[0] + 4, 7)];
+    this.ui.setQuests([]);
+    // the old cast at the start of the page slip away; everyone pops up at the festival
+    for (const id of [...L.actors.keys()]) if (id === 'puffin' || id === 'fox' || id.startsWith('kit:')) L.actors.get(id)!.visible = false;
+    await wait(1400);
+    const from = L.pops.length;
+    this.makeBackdrop(L);
+    this.onStick(L, A.moon(), 1.1, toWorld(W.tree[0] - 5, 0).x, BACK_Z + 0.25, 3.9, 500);
+    ([[-3.2, 3.3], [-1.6, 4.1], [2.2, 4.3], [3.6, 3.5], [-4.6, 4.4]] as const).forEach(([dx, y], i) => this.onStick(L, A.star(), 0.3, toWorld(W.tree[0] + dx, 0).x, BACK_Z + 0.2, y, 600 + i * 70));
+    this.stand(L, A.festivalTree(), 2.5, toWorld(W.tree[0], W.tree[1], LAND_Y), 300, 6);
+    this.stand(L, A.cake(), 0.5, toWorld(W.tree[0], W.tree[1] + 1.1, LAND_Y), 900, 4);
+    let si = 0;
+    const guest = (id: string, art: HTMLCanvasElement, h: number) => this.actor(L, `fest:${id}`, art, h, W.gather[si++], 900 + si * 90, 'waddle');
+    const pipPv = guest('pip', this.art.pip, 0.82);
+    guest('pebble', this.art.pebble, 0.78);
+    guest('tuck', this.art.tuck, 0.78);
+    guest('puffin', this.art.puffin, 0.78);
+    guest('fox', this.art.fox, 0.78);
+    for (let i = 0; i < 3; i++) guest('kit' + i, this.art.kit, 0.48);
+    guest('bobble', this.art.bobble, 0.6);
+    guest('walrus', this.art.walrusSpecs, 0.95);
+    const eiderPv = guest('eider', this.art.eider, 0.72);
+    guest('hare', this.art.hare, 0.8);
+    guest('crab', this.art.crab, 0.42);
+    const ptarPv = guest('ptarmigan', this.art.ptarmigan, 0.64);
+    guest('owl', this.art.owl, 0.95);
+    const lemPv = guest('lemming', this.art.lemming, 0.6);
+    const kids = (pv: THREE.Group, art: HTMLCanvasElement, h: number, n: number) => {
+      for (let j = 0; j < n; j++) {
+        const kid = makeCutout(art, h);
+        kid.position.set(-0.4 + j * 0.27, 0, 0.3 + (j % 2) * 0.08);
+        pv.add(kid);
+      }
+    };
+    if (this.eiderHelped) kids(eiderPv, cachedArt('chick', A.chick), 0.26, 3);
+    if (this.nestHelped) kids(lemPv, this.art.lemming, 0.28, 4);
+    if (this.lingonHelped) {
+      const jar = makeCutout(A.jamJar(), 0.32, 4);
+      jar.position.set(0.45, 0, 0.2);
+      ptarPv.add(jar);
+    }
+    // the friends who walked with you join the party, and you walk in to stand by the tree
+    this.line.forEach((f) => (f.visible = false));
+    (async () => {
+      for (const z of [W.stand[1] + 1, W.stand[1]]) await this.step([W.stand[0], z]);
+    })();
+    L.bigLight!.intensity = 0;
+    tween(1500, (k) => (L.bigLight!.intensity = 3.2 * k), easeInOut, 600);
+    tween(1600, (k) => (this.camLift = 0.35 * k), easeInOut);
+    await this.popNew(L, from);
+    await this.ui.say([
+      [pebble, tr('Everyone came home.', 'Все вернулись домой.')],
+      [puffin, tr("Welcome home, my dears! Come in, come in. There's fish cake for everyone.", 'С возвращением, мои дорогие! Заходите, заходите. Рыбного торта хватит на всех.')],
+      [walrus, tr('Marvellous! And I can see every one of you perfectly.', 'Чудесно! И я прекрасно вижу каждого из вас.')],
+      [bobble, tr('Is it time for the splash? Is it? Is it?', 'А уже пора плюхаться? Пора? Пора?')],
+      [fox, this.foxHelped
+        ? tr('And my kits are all here, thanks to you.', 'И мои лисята все здесь, благодаря тебе.')
+        : tr('My kits found their own way home, following the bells. Clever things!', 'Мои лисята сами нашли дорогу домой, по звону колокольчиков. Умнички!')],
+    ]);
+    if (this.kiteHelped) {
+      // Pip's kite, rescued in autumn, flies over the festival
+      const kite = makeCutout(A.kite(), 0.6, 4);
+      const k0 = new THREE.Vector3(0.1, 0.5, 0), k1 = new THREE.Vector3(-1.0, 2.3, -0.8);
+      kite.position.copy(k0);
+      pipPv.add(kite);
+      const string = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0.2, 0.45, 0.05), k0]), new THREE.LineBasicMaterial({ color: '#7a5a3a' }));
+      pipPv.add(string);
+      L.idlers.push({ obj: kite, phase: 0, kind: 'sway' });
+      this.sound.gust();
+      await tween(1200, (k) => {
+        kite.position.lerpVectors(k0, k1, k);
+        string.geometry.setFromPoints([new THREE.Vector3(0.2, 0.45, 0.05), kite.position.clone().add(new THREE.Vector3(0, 0.1, 0))]);
+      }, easeOut);
+      await this.ui.say([[pip, tr('Look, my kite! I said it would fly at the winter festival!', 'Смотрите, мой змей! Я же говорил, что он полетит на зимнем празднике!')]]);
+    }
+    const extra: Line[] = [];
+    if (this.lingonHelped) extra.push([ptarmigan, tr('Lingonberry jam, everyone! On the fish cake? Why not!', 'Брусничное варенье для всех! На рыбный торт? А почему бы и нет!')]);
+    if (this.eiderHelped) extra.push([eider, tr('Wave to everyone, chicks!', 'Помашите всем, малыши!')]);
+    extra.push([tuck, tr("But wait... where's Grimfin?", 'Погодите... а где Гримфин?')]);
+    await this.ui.say(extra);
+    // the guest of honour comes in to the harbour
+    const gpv = L.actors.get('grim')!, ginner = gpv.userData.inner as THREE.Group;
+    gpv.position.copy(toWorld(W.harbour[0], W.harbour[1], 0));
+    gpv.visible = true;
+    ginner.scale.x = -1;
+    this.sound.splash(0.7);
+    await tween(700, (k) => (ginner.position.y = DEEP + (SURFACE - DEEP) * k), easeOutBack);
+    await this.ui.say([
+      [grim, tr("I... I came. I wasn't sure you'd really want me here.", 'Я... я пришёл. Я не был уверен, что вы правда меня ждёте.')],
+      [grim, tr('This year I splashed the eider\'s eggs away, and washed your castle into the sea, and frightened little Fluff, and got stuck in the ice.', 'За этот год я раскатил яйца гаги, смыл ваш замок в море, напугал малышку Пушинку и застрял во льду.')],
+      [tuck, tr('And every single time, you said sorry and helped put it right.', 'И каждый раз ты просил прощения и помогал всё исправить.')],
+      [pebble, tr('That\'s what friends do. You belong here, Grimfin.', 'Так и поступают друзья. Твоё место здесь, Гримфин.')],
+    ]);
+    await this.ui.ask(nar, tr('Everyone turns to look at you.', 'Все поворачиваются к тебе.'), [tr('"Welcome home, Grimfin!"', '«С возвращением домой, Гримфин!»'), tr('"You\'re our guest of honour!"', '«Ты наш почётный гость!»')]);
+    this.hearts(this.orcaTopOf(gpv), 8);
+    this.sound.chime([0, 4, 7, 12]);
+    await this.ui.say([[grim, tr('Home... I never had one of those before. *sniff*', 'Дом... У меня никогда раньше его не было. *шмыг*')]]);
+    // the scarf, knitted from the wool you found
+    this.woolGiven = this.woolFound;
+    this.refreshInventory();
+    if (this.woolFound > 0) {
+      const full = this.woolFound >= 3;
+      if (full) this.scarfHelped = true;
+      await this.ui.say([[puffin, full
+        ? tr('And for our guest of honour: a scarf, knitted from all the wool you found in the snow. The longest on the page!', 'А для нашего почётного гостя — шарф из всей шерсти, что ты нашла в снегу. Самый длинный на всей странице!')
+        : tr("I only had a little wool, so it's a short scarf... but every stitch is knitted with love.", 'Шерсти было совсем немножко, так что шарф коротенький... но каждая петелька связана с любовью.')]]);
+      const scarf = makeCutout(A.longScarf(), full ? 0.5 : 0.32, 4);
+      scarf.position.set(0, 0.36, 0.1);
+      scarf.scale.setScalar(0.001);
+      ginner.add(scarf);
+      this.sound.chime([0, 4, 7, 12, 16]);
+      await tween(450, (k) => scarf.scale.setScalar(Math.max(0.001, k)), easeOutBack);
+      this.hearts(this.orcaTopOf(gpv), 8);
+      await this.ui.say([[grim, full
+        ? tr("It's SO long, I can wrap it round twice! Thank you, thank you!", 'Он ТАКОЙ длинный, что можно обмотать два раза! Спасибо, спасибо!')
+        : tr("It's perfect. It's the nicest scarf in the sea!", 'Он чудесный. Самый лучший шарф во всём море!')]]);
+    } else {
+      await this.ui.say([
+        [puffin, tr("I meant to knit you a scarf, Grimfin, but the blizzard took my wool. I'll make you one this winter, I promise.", 'Я собиралась связать тебе шарф, Гримфин, но метель унесла мою шерсть. Я свяжу его этой зимой, обещаю.')],
+        [grim, tr("I'll help look for it! Orcas are very good at finding things. Well... wet things.", 'Я помогу искать! Косатки отлично всё находят. Ну... мокрое.')],
+      ]);
+    }
+    // a letter from the south, and the year's photos on their string
+    await this.ui.say([
+      [pebble, tr("Oh! And a letter came from the south. It's from Fluff!", 'Ой! И ещё пришло письмо с юга. От Пушинки!')],
+      [pebble, tr('"Dear friends. It is warm here, but I miss the snow. Save me a snowflake, and I\'ll be back in the spring. Love, Fluff."', '«Дорогие друзья! Здесь тепло, но я скучаю по снегу. Сберегите для меня снежинку, а весной я вернусь. Целую, Пушинка».')],
+      [tuck, tr('In the spring! Then the whole year begins again.', 'Весной! И тогда весь год начнётся сначала.')],
+    ]);
+    await tween(1600, (k) => (this.camLift = 0.35 + 0.55 * k), easeInOut);
+    await this.ui.say([
+      [tuck, tr('Look, everyone. Our whole year, hanging on a string.', 'Смотрите все. Наш целый год, на ниточке.')],
+      [pip, tr('The thaw, when we found the first flower. The summer sandcastle. The geese flying south. And the night of the northern lights.', 'Оттепель, когда мы нашли первый цветок. Летний песочный замок. Гуси улетают на юг. И ночь северного сияния.')],
+      [pebble, tr('And now winter. And home.', 'А теперь зима. И дом.')],
+    ]);
+    await tween(1400, (k) => (this.camLift = 0.9 - 0.55 * k), easeInOut);
+    // the festival!
+    this.sound.chime([0, 4, 7, 12, 7, 12, 16, 19]);
+    const jumpers = [...[...L.actors.keys()].filter((id) => id.startsWith('fest:')).map((id) => L.actors.get(id)!), this.player];
+    for (let j = 0; j < 3; j++) {
+      this.confetti(this.focusAt.clone().add(new THREE.Vector3((rand() - 0.5) * 4, 2.2, (rand() - 0.5) * 2)));
+      this.hearts(this.player.position, 4);
+      this.sound.splash(0.2);
+      await Promise.all([
+        ...jumpers.map((pv, i) => {
+          const y0 = pv.position.y;
+          return tween(300, (k) => (pv.position.y = y0 + Math.sin(Math.PI * k) * 0.25), linear, i * 40);
+        }),
+        tween(500, (k) => (ginner.position.y = SURFACE + Math.sin(Math.PI * k) * 0.5), linear),
+      ]);
+    }
+    await this.ui.say([[nar, tr('And so the year came all the way round, to winter and to home. The snow fell softly, the lanterns glowed teal and gold, and everyone they loved was there.', 'Так год прошёл полный круг — к зиме и к дому. Тихо падал снег, фонарики светились бирюзой и золотом, и все, кого они любили, были рядом.')]]);
+    this.finish?.();
+  }
+
+  /** Just above Grimfin's head, for hearts. */
+  private orcaTopOf(pv: THREE.Group) {
+    return pv.position.clone().add(new THREE.Vector3(0, 0.8, 0));
+  }
+
   // ---------------------------------------------------------------- per frame
 
   update(t: number) {
@@ -4606,10 +6358,12 @@ export class Game {
     }
     // footprints fade
     for (const p of this.prints) {
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - (t - p.born) / 8);
+      const op = Math.max(0, 1 - (t - p.born) / 8);
+      p.mesh.visible = op > 0;
+      if (op > 0) (p.mesh.material as THREE.MeshBasicMaterial).opacity = op;
     }
     const flicker = 1 + Math.sin(t * 13) * 0.04 + Math.sin(t * 7.3) * 0.05;
-    const base = this.inv.has('lantern') ? (L.def.night ? 2.6 : 0.6) : 0;
+    const base = this.inv.has('lantern') || this.frostLantern ? (L.def.night ? 2.6 : 0.6) : 0;
     this.lanternLight.intensity = base * this.lanternPower * flicker * (this.lanternCovered ? 0.3 : 1);
     const orca = L.actors.get('orca');
     if (orca) orca.position.y = Math.sin(t * 1.6) * 0.03;
@@ -4620,6 +6374,36 @@ export class Game {
       r.scale.setScalar(0.6 + k * 0.9);
       (r.material as THREE.MeshBasicMaterial).opacity = 0.45 * (1 - k);
       r.visible = L.ready;
+    }
+    // the northern lights ripple, faint at first and bright on the owl's hill
+    for (const m of L.auroras) {
+      m.visible = L.ready;
+      if (!L.ready) continue;
+      const ph = m.userData.phase as number;
+      (m.material as THREE.MeshBasicMaterial).opacity = (0.3 + 0.7 * this.auroraGlow) * (0.75 + 0.25 * Math.sin(t * 0.5 + ph));
+      m.scale.x = 1 + 0.05 * Math.sin(t * 0.3 + ph);
+      m.position.y += Math.sin(t * 0.7 + ph) * 0.0006;
+    }
+    // winter: the snow streaks race across the page with the wind
+    if (this.white) {
+      const sm = this.white.streaks.material as THREE.MeshBasicMaterial;
+      sm.opacity = 0.7 * this.blizzard;
+      sm.map!.offset.set((-t * 0.55) % 1, (-t * 0.1) % 1);
+    }
+    // winter: the next bell to ring shows a note over the snow, and rings now and then from its direction
+    if (this.bellNotes.length) {
+      const next = this.bellNotes.find((n) => !(n.userData.bell as { lit: boolean }).lit);
+      for (const n of this.bellNotes) {
+        n.visible = L.ready && n === next && this.blizzard > 0.5;
+        if (!n.visible) continue;
+        n.scale.setScalar(1 + 0.12 * Math.max(0, Math.sin(t * 5)));
+        n.position.y = 1.45 + Math.sin(t * 2) * 0.06;
+        if (t > this.nextBellAt && !this.busy && !this.ui.open) {
+          this.nextBellAt = t + 2.6;
+          const bc = (n.userData.bell as { cell: Cell }).cell, d = Math.hypot(bc[0] - this.pos[0], bc[1] - this.pos[1]);
+          this.sound.bell((bc[0] - this.pos[0]) / 6, 0.35 + 0.65 / (1 + d / 5));
+        }
+      }
     }
     // meltwater runs downstream, a flipbook of three frames
     const frame = Math.floor(t * 5) % 3;

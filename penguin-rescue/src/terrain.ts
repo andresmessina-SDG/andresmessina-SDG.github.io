@@ -117,7 +117,7 @@ export interface Terrain {
 }
 
 export function buildTerrain(grid: string[][], night: boolean, seed: number, water = '~oHDv%', season: Season = 'winter'): Terrain {
-  const spring = season === 'spring', summer = season === 'summer';
+  const spring = season === 'spring', summer = season === 'summer', autumn = season === 'autumn';
   const isLand = (ch: string) => !water.includes(ch);
   const rows = grid.length, cols = grid[0].length;
   const halfCols = cols / 2;
@@ -126,6 +126,8 @@ export function buildTerrain(grid: string[][], night: boolean, seed: number, wat
   const bank = makeField(grid, isBank);
   const hasIce = grid.some((r) => r.some(isIce));
   const ice = hasIce ? makeField(grid, isIce) : null;
+  // autumn's gullies: deep cuts in the bluffs, dark earth with a rushing stream along the bottom
+  const gully = grid.some((r) => r.includes("'")) ? makeField(grid, (ch) => ch === "'") : null;
   const n1 = valueNoise(seed), n2 = valueNoise(seed + 7);
   const grain = paperCanvas(256, seed + 3, 250);
   const pal = night
@@ -134,6 +136,8 @@ export function buildTerrain(grid: string[][], night: boolean, seed: number, wat
       ? { snow: '#a3c67a', rim: '#8c7754', bank: '#ffffff', deep: '#3f7dab', shallow: '#8dc4d4' }
       : summer
         ? { snow: '#ead39c', rim: '#bf9a5c', bank: '#f3e2b8', deep: '#2f7db5', shallow: '#86d1df' }
+        : autumn
+          ? { snow: '#c9aa66', rim: '#7d5634', bank: '#e2c88f', deep: '#2b5d7e', shallow: '#6aa3bb' }
         : { snow: '#eef3f8', rim: '#adbdd0', bank: '#ffffff', deep: '#4a8ac2', shallow: '#93c6ea' };
   const deep = hex(pal.deep), shallow = hex(pal.shallow);
   const halves: THREE.Group[] = [];
@@ -166,6 +170,21 @@ export function buildTerrain(grid: string[][], night: boolean, seed: number, wat
         wimg.data[i * 4 + 1] = shallow[1] + (deep[1] - shallow[1]) * t + m;
         wimg.data[i * 4 + 2] = shallow[2] + (deep[2] - shallow[2]) * t + m;
         wimg.data[i * 4 + 3] = 255;
+        if (gully) {
+          const g0v = sample(gully, u, v), gv = g0v + nz;
+          if (gv > 0.3) {
+            // shaded earth walls, and a stream down the middle where the gully is deepest
+            // walls darken toward the bottom of the gully, where a narrow stream runs
+            const k = Math.min(1, (gv - 0.3) / 0.2), deep = Math.min(1, Math.max(0, (gv - 0.5) / 0.4));
+            // the stream's banks follow the gully smoothly, with only a little of the hand-cut wobble
+            const stream = Math.min(1, Math.max(0, (g0v + nz * 0.3 - 0.93) / 0.05));
+            const wall = [120 - 62 * deep + m, 86 - 46 * deep + m, 52 - 24 * deep + m], water = [92 + m, 150 + m, 172 + m];
+            for (let ch = 0; ch < 3; ch++) {
+              const g0 = wall[ch] + (water[ch] - wall[ch]) * Math.min(1, stream);
+              wimg.data[i * 4 + ch] = wimg.data[i * 4 + ch] * (1 - k) + g0 * k;
+            }
+          }
+        }
       }
     }
     const wg = ctx2d(waterC);
@@ -206,6 +225,41 @@ export function buildTerrain(grid: string[][], night: boolean, seed: number, wat
           g.beginPath();
           g.arc(rr() * W, rr() * H, 0.8 + rr() * 1.8, 0, Math.PI * 2);
           g.fill();
+        }
+      } else if (autumn) {
+        // golden felt grass, heather tufts, and fallen leaves blown into drifts
+        g.lineCap = 'round';
+        for (let k = 0; k < 380; k++) {
+          const x = rr() * W, y = rr() * H;
+          g.strokeStyle = `rgba(${120 + rr() * 40},${100 + rr() * 30},${40 + rr() * 20},${0.35 + rr() * 0.3})`;
+          g.lineWidth = 1.5 + rr() * 1.5;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x + 3 + rr() * 4, y - 6 - rr() * 6);
+          g.stroke();
+        }
+        for (let k = 0; k < 26; k++) {
+          const x = rr() * W, y = rr() * H;
+          for (let j = 0; j < 9; j++) {
+            g.fillStyle = rr() < 0.5 ? 'rgba(154,100,170,0.75)' : 'rgba(196,130,190,0.7)';
+            g.beginPath();
+            g.arc(x + (rr() - 0.5) * 22, y + (rr() - 0.5) * 12, 2.2 + rr() * 2, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+        const reds = ['#d9772a', '#c8413b', '#f2b441', '#e8962e', '#a8482a'];
+        for (let k = 0; k < 170; k++) {
+          const x = rr() * W, y = rr() * H, s = 5 + rr() * 6;
+          g.save();
+          g.translate(x, y);
+          g.rotate(rr() * Math.PI * 2);
+          g.fillStyle = reds[Math.floor(rr() * reds.length)];
+          g.beginPath();
+          g.moveTo(0, -s);
+          g.quadraticCurveTo(s * 0.8, 0, 0, s);
+          g.quadraticCurveTo(-s * 0.8, 0, 0, -s);
+          g.fill();
+          g.restore();
         }
       } else if (spring) {
         // green felt coming through. The last snow lingers in the shade behind rocks, trees and drifts:

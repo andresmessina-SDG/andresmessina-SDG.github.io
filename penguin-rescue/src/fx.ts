@@ -31,6 +31,10 @@ varying vec2 vUv;
 void main() {
   float d = abs(vUv.y - focus);
   float r = smoothstep(band, band + 0.32, d) * amount;
+  if (r < 0.001) {
+    gl_FragColor = texture2D(tDiffuse, vUv);
+    return;
+  }
   vec4 sum = vec4(0.0);
   float wsum = 0.0;
   for (int i = -7; i <= 7; i++) {

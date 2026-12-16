@@ -22,9 +22,15 @@ export function makeCanvas(w: number, h: number) {
 }
 export const ctx2d = (c: HTMLCanvasElement) => c.getContext('2d')!;
 
-/** Draw at every wrapped offset so the texture tiles without seams. */
-function wrapped(size: number, x: number, y: number, fn: (x: number, y: number) => void) {
-  for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) fn(x + dx, y + dy);
+/** Draw at wrapped offsets only where a primitive actually crosses a tile edge. */
+function wrapped(size: number, x: number, y: number, pad: number, fn: (x: number, y: number) => void) {
+  const xs = [0];
+  if (x < pad) xs.push(size);
+  if (x > size - pad) xs.push(-size);
+  const ys = [0];
+  if (y < pad) ys.push(size);
+  if (y > size - pad) ys.push(-size);
+  for (const dx of xs) for (const dy of ys) fn(x + dx, y + dy);
 }
 
 /** Tileable greyscale paper: cloudy formation, fibres and specks. */
@@ -38,7 +44,7 @@ export function paperCanvas(size = 512, seed = 7, base = 244) {
   for (let i = 0; i < 110; i++) {
     const x = r() * size, y = r() * size, rad = 14 + r() * 70;
     const a = 0.02 + r() * 0.035, dark = r() < 0.6;
-    wrapped(size, x, y, (px, py) => {
+    wrapped(size, x, y, rad, (px, py) => {
       const grd = g.createRadialGradient(px, py, 0, px, py, rad);
       grd.addColorStop(0, dark ? `rgba(120,105,90,${a})` : `rgba(255,255,255,${a * 1.5})`);
       grd.addColorStop(1, 'rgba(0,0,0,0)');
@@ -50,7 +56,7 @@ export function paperCanvas(size = 512, seed = 7, base = 244) {
     const x = r() * size, y = r() * size, len = 3 + r() * 16, ang = r() * Math.PI * 2;
     const bend = (r() - 0.5) * len * 0.8, a = 0.05 + r() * 0.12, dark = r() < 0.7;
     const w = 0.5 + r() * 1.1;
-    wrapped(size, x, y, (px, py) => {
+    wrapped(size, x, y, len + Math.abs(bend) + w, (px, py) => {
       g.strokeStyle = dark ? `rgba(95,80,65,${a})` : `rgba(255,255,255,${a * 1.6})`;
       g.lineWidth = w;
       g.beginPath();
@@ -62,7 +68,7 @@ export function paperCanvas(size = 512, seed = 7, base = 244) {
   }
   for (let i = 0; i < 380; i++) {
     const x = r() * size, y = r() * size, rr = 0.4 + r() * 1.1, a = 0.08 + r() * 0.2;
-    wrapped(size, x, y, (px, py) => {
+    wrapped(size, x, y, rr + 1, (px, py) => {
       g.fillStyle = `rgba(90,75,60,${a})`;
       g.beginPath();
       g.arc(px, py, rr, 0, Math.PI * 2);
@@ -82,7 +88,10 @@ export function canvasTex(c: HTMLCanvasElement, repeat = false) {
 
 let _paperTex: THREE.Texture | null = null;
 export function paperTex() {
-  if (!_paperTex) _paperTex = canvasTex(paperCanvas(512, 7, 244), true);
+  if (!_paperTex) {
+    _paperTex = canvasTex(paperCanvas(512, 7, 244), true);
+    _paperTex.userData.shared = true;
+  }
   return _paperTex;
 }
 
@@ -106,6 +115,7 @@ export function paperMat(color: string, rough = 0.95) {
       roughness: rough,
       metalness: 0,
     });
+    m.userData.shared = true;
     matCache.set(k, m);
   }
   return m;
@@ -187,7 +197,10 @@ export function makeCutout(art: HTMLCanvasElement, height: number, border = 7) {
   let cut = byBorder.get(border);
   if (!cut) {
     const { front, back } = dieCut(art, border);
-    cut = { front, tf: canvasTex(front), tb: canvasTex(back) };
+    const tf = canvasTex(front), tb = canvasTex(back);
+    tf.userData.shared = true;
+    tb.userData.shared = true;
+    cut = { front, tf, tb };
     byBorder.set(border, cut);
   }
   const { front } = cut;
@@ -206,10 +219,9 @@ export function makeCutout(art: HTMLCanvasElement, height: number, border = 7) {
   const bm = new THREE.Mesh(geo, mb);
   bm.rotation.y = Math.PI;
   bm.position.z = -0.006;
-  for (const m of [fm, bm]) {
-    m.castShadow = true;
-    m.receiveShadow = true;
-  }
+  fm.castShadow = true;
+  fm.receiveShadow = true;
+  bm.receiveShadow = true;
   const g = new THREE.Group();
   g.add(fm, bm);
   g.userData.front = fm;
@@ -230,20 +242,52 @@ export function useModel(art: HTMLCanvasElement, model: THREE.Object3D) {
 export async function loadModel(url: string) {
   const gltf = await new GLTFLoader().loadAsync(url);
   gltf.scene.traverse((o) => {
-    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-    if (m?.map) {
-      m.map.anisotropy = 8; // as sharp as the canvas cutouts at the camera's slant
-      m.bumpMap = paperTex();
-      m.bumpScale = 0.5;
+    const mesh = o as THREE.Mesh;
+    if (mesh.geometry) mesh.geometry.userData.shared = true;
+    const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    for (const mat of mats) {
+      mat.userData.shared = true;
+      const m = mat as THREE.MeshStandardMaterial;
+      if (m.map) {
+        m.map.userData.shared = true;
+        m.map.anisotropy = 8; // as sharp as the canvas cutouts at the camera's slant
+        m.bumpMap = paperTex();
+        m.bumpScale = 0.5;
+      }
     }
   });
   return gltf.scene;
 }
 
+/** Dispose geometries, materials and textures owned by a removed subtree, skipping shared caches. */
+export function disposeObject(root: THREE.Object3D) {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  const texs = new Set<THREE.Texture>();
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.geometry && !mesh.geometry.userData?.shared) geos.add(mesh.geometry);
+    const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    for (const m of list) {
+      if (m.userData?.shared) continue;
+      mats.add(m);
+      const std = m as THREE.MeshStandardMaterial;
+      for (const tex of [std.map, std.alphaMap, std.bumpMap, std.roughnessMap, std.normalMap]) {
+        if (tex && !tex.userData?.shared) texs.add(tex);
+      }
+    }
+  });
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
+  for (const t of texs) t.dispose();
+}
+
+const SKIP_PORTRAIT = new Set(['hero', 'tuckSad']);
+
 /** A picture of each baked figure for the dialogue box: standing, turned a little, lit like the lamp. */
 export function modelPortraits(models: Record<string, THREE.Object3D>, w = 152, h = 192) {
   const out: Record<string, string> = {};
-  const keys = Object.keys(models);
+  const keys = Object.keys(models).filter((k) => !SKIP_PORTRAIT.has(k));
   if (!keys.length) return out;
   const canvas = document.createElement('canvas');
   let r: THREE.WebGLRenderer;
@@ -281,8 +325,8 @@ export function modelPortraits(models: Record<string, THREE.Object3D>, w = 152, 
     out[k] = canvas.toDataURL('image/png');
     scene.remove(m);
   }
-  r.dispose();
   r.forceContextLoss();
+  r.dispose();
   return out;
 }
 

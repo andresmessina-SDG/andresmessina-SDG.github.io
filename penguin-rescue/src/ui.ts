@@ -123,7 +123,7 @@ export class UI {
     );
     window.addEventListener('keydown', (e) => {
       if (this.journalOpen) {
-        if (e.key === 'Escape' || e.key === 'j' || e.key === 'J') {
+        if (e.key === 'Escape' || e.code === 'KeyJ' || e.key === 'j' || e.key === 'J') {
           e.preventDefault();
           this.closeJournal();
         }
@@ -170,7 +170,7 @@ export class UI {
       const timer = window.setInterval(() => {
         i++;
         this.line.textContent = text.slice(0, i);
-        if (i % 3 === 0 && /\w/.test(text[i - 1] ?? '')) this.sound.blip(who.voice);
+        if (i % 3 === 0 && /[\p{L}\p{N}]/u.test(text[i - 1] ?? '')) this.sound.blip(who.voice);
         if (i >= text.length) finish();
       }, 24);
       this.advance = () => {
@@ -476,8 +476,20 @@ export class UI {
     el.hidden = turn === null;
     if (turn === null) return;
     const img = el.querySelector('img')!;
-    if (art && !img.getAttribute('src')) img.src = art;
+    if (art && img.getAttribute('src') !== art) img.src = art;
     img.style.transform = `rotate(${-turn * 45}deg)`;
+    el.querySelector('span')!.textContent = label;
+  }
+
+  /** Autumn's windsock card: the sock turned to point downwind, and the countdown to the next gust. */
+  setWind(deg: number | null, art?: string, label = '') {
+    const el = $('tide');
+    el.classList.toggle('wind', deg !== null);
+    el.hidden = deg === null;
+    if (deg === null) return;
+    const img = el.querySelector('img')!;
+    if (art && img.getAttribute('src') !== art) img.src = art;
+    img.style.transform = `rotate(${deg}deg)`;
     el.querySelector('span')!.textContent = label;
   }
 

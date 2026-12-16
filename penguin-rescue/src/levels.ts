@@ -28,12 +28,24 @@
 //   d  a paper star on a sandbar                 p  a paper star on the seabed
 //   O  the big whelk shell, in a tide pool       J  the bucket, on Seal Rock
 //   C  the sandcastle  x  the hermit crab        D  a jetty (always dry)
+// Book Two, autumn (chapter eight). A gust blows every few moves (see `wind` and WIND in rules.ts):
+//   '  a gully: you can't walk into it, but a gust carries you over   -  a log bridge
+//   y  the windsock    a  Pip's kite             R  a sprig of lingonberries
+//   N  Fluff the gosling, lost on a ledge         V  Mama Goose      &  a goose of the flock
+//   j  the ptarmigan
+// Book Two, first frost (chapter nine), at night. The lake freezes ring by ring (see `frost`):
+//   $  lake water: freezes into slick ice     )  the channel: freezes too, unless a lit lantern is near
+//   !  a lantern post (light it)              @  the snowy owl    ]  Mama Lemming
+//   {  a tuft of cotton grass                 [  the owl's star chart    X  the owl's hill
+// Book Two, winter (chapter ten). A whiteout hides the page except right around you:
+//   |  a marker bell (ring it)                 0  a ball of Auntie Puffin's wool
+//   k  a fox kit hiding in the snow            X  the festival gate (opens when every bell rings)
 import type { Cell, Lane } from './rules';
 
 export type { Cell };
 
-export type ChapterId = 'shore' | 'glacier' | 'cove' | 'fog' | 'party' | 'spring' | 'summer';
-export type Season = 'winter' | 'spring' | 'summer';
+export type ChapterId = 'shore' | 'glacier' | 'cove' | 'fog' | 'party' | 'spring' | 'summer' | 'autumn' | 'frost' | 'winter';
+export type Season = 'winter' | 'spring' | 'summer' | 'autumn' | 'frost';
 
 export interface LevelDef {
   id: ChapterId;
@@ -67,6 +79,16 @@ export interface LevelDef {
    * Grimfin starts in the `cove` by the sandcastle, then waits at `ride` between the two jetties.
    */
   tide?: { start: number; cove: Cell; ride: Cell };
+  /** Autumn: which way the first gust blows (an index into WIND), and where Grimfin waits in the sea. */
+  wind?: { start: number; grim: Cell; farewell: Cell };
+  /** First frost: the hole Grimfin keeps open by paddling round and round (it never freezes). */
+  frost?: { grim: Cell };
+  /**
+   * Winter: where Grimfin waits at the start and where he comes in to the harbour for the festival,
+   * where Pip, Pebble and Tuck start in line behind you, and the festival: the tree, where you stand,
+   * and a place for each guest (in the order the festival calls them).
+   */
+  winter?: { grim: Cell; harbour: Cell; line: Cell[]; tree: Cell; stand: Cell; gather: Cell[] };
 }
 
 const ALL: LevelDef[] = [
@@ -268,6 +290,98 @@ const ALL: LevelDef[] = [
       '~~~~~~~~~~~~~~~~~~~~~~~~',
     ],
     tide: { start: 7, cove: [8, 5], ride: [17, 6] },
+  },
+  {
+    id: 'autumn',
+    book: 2,
+    season: 'autumn',
+    title: 'Chapter Eight · Autumn · The Blustery Bluffs',
+    titleRu: 'Глава восьмая · Осень · Ветреные утёсы',
+    night: false,
+    mode: 'walk',
+    water: "~'",
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+      "~*.^Y.#'''.R.*Y''''''''~",
+      "~..Y...'''....#''''''''~",
+      "~..A...'a'.^...''''''''~",
+      "~Y....#'''..Y..''''''''~",
+      "~.^..y.'''.#...'*#'''''~",
+      "~.P....'''.....'.N'''''~",
+      "~...B..'''..Y..'..'''''~",
+      "~t.#...---...#.''''''''~",
+      "~.Y..#.'''.R...''''''''~",
+      "~..^R..'''..Y..'..Y..V&~",
+      "~~~....'*'...#.'......&~",
+      "~~~~...'''.....'.j..&.*~",
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    wind: { start: 0, grim: [3, 12], farewell: [23, 11] },
+  },
+  {
+    id: 'frost',
+    book: 2,
+    season: 'frost',
+    title: 'Chapter Nine · First Frost · Northern Lights',
+    titleRu: 'Глава девятая · Первые заморозки · Северное сияние',
+    night: true,
+    mode: 'walk',
+    water: '~$)',
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~*..Y.$$$$$$$$#..*...Y.~',
+      '~t....$$$$$$$$.....^@..~',
+      '~..^..$${$$$$$.Y.....X.~',
+      '~.....$$$$$#$$...#.....~',
+      '~.A..Y$$$$$$$$....Y....~',
+      '~.....$$$*[$$$..!.....!~',
+      '~.P...$$$$$$$$)))))))))~',
+      '~...B.$$#$$$$$.....!...~',
+      '~Y....$$$$$$$$..Y......~',
+      '~.]...$$$${$$$....#..{.~',
+      '~..^..$$$$$$$$...*.....~',
+      '~.....$$$*$$$$#.....Y..~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    frost: { grim: [14, 7] },
+  },
+  {
+    id: 'winter',
+    book: 2,
+    season: 'winter',
+    title: 'Chapter Ten · Winter · The Blizzard Homecoming',
+    titleRu: 'Глава десятая · Зима · Домой сквозь метель',
+    night: false,
+    mode: 'walk',
+    water: '~o',
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~*.Y..^.Y#Y#Y#..Y....I.~',
+      '~...|...Y__+__..#......~',
+      '~0.^..Y.Y_#___|.^.....~~',
+      '~....^...___#_..Y.....~~',
+      '~Y..Y..^#____#..#.....~~',
+      '~.F.....Y__#__..Y......~',
+      '~..Y....YY^^Y#..#Y^X^Y#~',
+      '~....^..#..0.Y..~......~',
+      '~..P..U.Y.Y.....~0Y..k*~',
+      '~Y.....Y^k..#..K~...|..~',
+      '~~~..k..#.*..Y..~.#..Y.~',
+      '~~~~..^*Y..^...Y~...^..~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    winter: {
+      grim: [2, 11],
+      harbour: [22, 4],
+      line: [[2, 9], [1, 9], [1, 8]],
+      tree: [19, 3],
+      stand: [19, 5],
+      // pip, pebble, tuck, puffin, fox, three kits, bobble, walrus, eider, hare, crab, ptarmigan, owl, lemming
+      gather: [
+        [18, 4], [18, 3], [20, 4], [17, 3], [20, 3], [17, 5], [21, 5], [21, 3],
+        [17, 2], [21, 2], [18, 2], [17, 4], [18, 5], [21, 4], [20, 2], [20, 5],
+      ],
+    },
   },
 ];
 

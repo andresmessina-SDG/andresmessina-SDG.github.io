@@ -354,7 +354,8 @@ export function fish() {
   return c;
 }
 
-export function rock(seed: number) {
+/** A rock with a cap of snow (or, in autumn, of moss). */
+export function rock(seed: number, cap = '#f5f7fa') {
   const r = mulberry(seed);
   const c = makeCanvas(210, 170);
   const g = ctx2d(c);
@@ -372,7 +373,7 @@ export function rock(seed: number) {
   }
   layer(g, () => {
     const top = pts.slice(6, 14);
-    poly(g, [...top, top[top.length - 2], top[top.length - 1] + 16, top[0], top[1] + 20], '#f5f7fa');
+    poly(g, [...top, top[top.length - 2], top[top.length - 1] + 16, top[0], top[1] + 20], cap);
   });
   return c;
 }
@@ -669,10 +670,10 @@ export function puffin() {
   return c;
 }
 
-export function yarn() {
+export function yarn(color = '#c8413b') {
   const c = makeCanvas(150, 150);
   const g = ctx2d(c);
-  layer(g, () => circ(g, 75, 78, 58, '#c8413b'), 1.4);
+  layer(g, () => circ(g, 75, 78, 58, color), 1.4);
   g.strokeStyle = 'rgba(255,220,210,0.55)';
   g.lineWidth = 3;
   for (let i = 0; i < 6; i++) {
@@ -680,7 +681,7 @@ export function yarn() {
     g.ellipse(75, 78, 56, 18 + i * 7, -0.6 + i * 0.25, 0, Math.PI * 2);
     g.stroke();
   }
-  g.strokeStyle = '#c8413b';
+  g.strokeStyle = color;
   g.lineWidth = 4;
   g.beginPath();
   g.moveTo(120, 112);
@@ -1573,6 +1574,113 @@ export function thinIce(cracked: boolean, seed = 1) {
   return c;
 }
 
+/** One face of a pushable ice block: clear blue ice with a frosted rim, glints and a hairline crack. */
+export function iceBlockFace(seed = 1) {
+  const r = mulberry(seed);
+  const c = makeCanvas(256, 256);
+  const g = ctx2d(c);
+  const grd = g.createLinearGradient(0, 0, 256, 256);
+  grd.addColorStop(0, '#e4f4fb');
+  grd.addColorStop(0.5, '#bfe2f2');
+  grd.addColorStop(1, '#9fcde6');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 256);
+  // frosted rim, like the edge of a cut ice cube
+  g.strokeStyle = 'rgba(255,255,255,0.8)';
+  g.lineWidth = 16;
+  g.strokeRect(8, 8, 240, 240);
+  g.strokeStyle = 'rgba(120,175,210,0.35)';
+  g.lineWidth = 3;
+  g.strokeRect(19, 19, 218, 218);
+  // glints
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(255,255,255,0.85)';
+  g.lineWidth = 9;
+  g.beginPath();
+  g.moveTo(46, 96); g.lineTo(96, 46);
+  g.stroke();
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(52, 128); g.lineTo(126, 54);
+  g.moveTo(176, 214); g.lineTo(212, 178);
+  g.stroke();
+  // a hairline crack and a few tiny bubbles
+  g.strokeStyle = 'rgba(70,130,180,0.45)';
+  g.lineWidth = 2;
+  g.beginPath();
+  let x = 150 + r() * 40, y = 30;
+  g.moveTo(x, y);
+  for (let i = 0; i < 5; i++) g.lineTo((x += (r() - 0.5) * 40), (y += 22 + r() * 14));
+  g.stroke();
+  for (let i = 0; i < 9; i++) {
+    g.strokeStyle = 'rgba(255,255,255,0.7)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(40 + r() * 176, 40 + r() * 176, 2 + r() * 3, 0, TAU);
+    g.stroke();
+  }
+  return c;
+}
+
+/** A cut-paper snow drift for a pop-up snow hill: a soft lumpy mound, cool blue in its hollows. */
+export function snowMound(night: boolean, seed = 1) {
+  const r = mulberry(seed);
+  const W = 300, H = 170;
+  const c = makeCanvas(W, H);
+  const g = ctx2d(c);
+  // the outline: two or three soft, rounded humps of different sizes
+  const humps = 2 + Math.floor(r() * 2);
+  const hs = Array.from({ length: humps }, (_, i) => ({ c: (i + 0.5) / humps + (r() - 0.5) * 0.12, a: 0.6 + r() * 0.4, s: 0.2 + r() * 0.08 }));
+  const pts: [number, number][] = [];
+  for (let x = 0; x <= W; x += 4) {
+    const t = x / W;
+    let y = 0;
+    for (const h of hs) y += h.a * Math.exp(-(((t - h.c) / h.s) ** 2));
+    const edge = Math.min(1, t / 0.22, (1 - t) / 0.22);
+    pts.push([x, H - 2 - Math.min(1, y * 0.85) * (H - 14) * edge * edge * (3 - 2 * edge)]);
+  }
+  const path = () => {
+    g.beginPath();
+    g.moveTo(0, H);
+    for (const [x, y] of pts) g.lineTo(x, y);
+    g.lineTo(W, H);
+    g.closePath();
+  };
+  path();
+  const grd = g.createLinearGradient(0, 10, 0, H);
+  grd.addColorStop(0, night ? '#eef2fa' : '#ffffff');
+  grd.addColorStop(0.7, night ? '#dbe3f3' : '#f7fbfe');
+  grd.addColorStop(1, night ? '#bccae4' : '#ddebf5');
+  g.fillStyle = grd;
+  g.fill();
+  // a cool shadow tucked under each hump, and a bright rim along the top
+  g.save();
+  path();
+  g.clip();
+  for (let i = 0; i < 3; i++) {
+    const x = W * (0.2 + r() * 0.6), y = H * (0.7 + r() * 0.2);
+    const sh = g.createRadialGradient(x, y, 4, x, y, 70);
+    sh.addColorStop(0, night ? 'rgba(110,130,180,0.25)' : 'rgba(150,190,225,0.22)');
+    sh.addColorStop(1, 'rgba(140,180,215,0)');
+    g.fillStyle = sh;
+    g.fillRect(0, 0, W, H);
+  }
+  g.restore();
+  g.strokeStyle = 'rgba(255,255,255,0.9)';
+  g.lineWidth = 3;
+  g.beginPath();
+  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y + 3) : g.moveTo(x, y + 3)));
+  g.stroke();
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = `rgba(255,255,255,${0.7 + r() * 0.3})`;
+    const [x, y] = pts[2 + Math.floor(r() * (pts.length - 4))];
+    g.beginPath();
+    g.arc(x, y + 8 + r() * 40, 1 + r() * 2, 0, TAU);
+    g.fill();
+  }
+  return c;
+}
+
 /** Thick ice: an opaque white-blue plate with a darker cut edge, too solid to crack underfoot. */
 export function thickIce(seed = 1) {
   const r = mulberry(seed);
@@ -1801,3 +1909,711 @@ export function tideWheel(phases: readonly string[]) {
   return c;
 }
 
+
+// ---------------------------------------------------------------- autumn
+
+/** A birch in autumn: a white trunk with dark marks and a crown of gold tissue-paper clumps. */
+export function birch(seed: number) {
+  const r = mulberry(seed);
+  const c = makeCanvas(220, 320);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#f3efe6';
+    g.beginPath();
+    g.moveTo(98, 318); g.lineTo(104, 120); g.lineTo(116, 120); g.lineTo(124, 318);
+    g.closePath(); g.fill();
+    g.strokeStyle = '#f3efe6'; g.lineWidth = 6; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(108, 190); g.lineTo(70, 140); g.moveTo(112, 170); g.lineTo(150, 128); g.stroke();
+  }, 1.2);
+  for (let i = 0; i < 9; i++) {
+    const y = 140 + i * 19 + r() * 8;
+    g.fillStyle = '#3a3430';
+    g.fillRect(100 + r() * 10, y, 6 + r() * 10, 2.5);
+  }
+  const golds = ['#f2b441', '#e8962e', '#f6c95c', '#d9772a'];
+  const clumps: [number, number, number][] = [[110, 70, 58], [62, 108, 42], [158, 104, 44], [86, 52, 36], [138, 48, 38], [110, 118, 40]];
+  clumps.sort(() => r() - 0.5);
+  for (const [x, y, rad] of clumps) {
+    layer(g, () => {
+      const col = golds[Math.floor(r() * golds.length)];
+      g.fillStyle = col;
+      g.beginPath();
+      for (let j = 0; j < 14; j++) {
+        const a = (j / 14) * TAU, rr = rad * (0.82 + r() * 0.22);
+        const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.86;
+        if (j) g.lineTo(px, py); else g.moveTo(px, py);
+      }
+      g.closePath(); g.fill();
+      // tissue: a lighter sheet showing through on top
+      g.fillStyle = 'rgba(255,240,190,0.28)';
+      g.beginPath(); g.ellipse(x - rad * 0.25, y - rad * 0.3, rad * 0.45, rad * 0.3, -0.4, 0, TAU); g.fill();
+    }, 1.2);
+  }
+  return c;
+}
+
+/** A single paper leaf, pointing up. `vein` draws its midrib; white leaves are tinted later. */
+export function leaf(color = '#ffffff', vein = true) {
+  const c = makeCanvas(64, 64);
+  const g = ctx2d(c);
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(32, 4);
+  g.bezierCurveTo(54, 18, 54, 44, 32, 58);
+  g.bezierCurveTo(10, 44, 10, 18, 32, 4);
+  g.fill();
+  if (vein) {
+    g.strokeStyle = 'rgba(90,40,10,0.35)';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(32, 10); g.lineTo(32, 62); g.stroke();
+  }
+  return c;
+}
+
+/** The windsock: a striped paper cone on a post, blowing to the right. */
+export function windsock() {
+  const c = makeCanvas(260, 300);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#7a5a3a';
+    g.fillRect(36, 40, 12, 258);
+    circ(g, 42, 38, 10, '#c8413b');
+  }, 1.2);
+  // the sock tapers from the ring at the post to its open tail
+  const stripes = ['#e8742e', '#fbf3e4', '#e8742e', '#fbf3e4', '#e8742e'];
+  stripes.forEach((col, i) => {
+    const x0 = 48 + i * 40, x1 = x0 + 40, h0 = 42 - i * 6, h1 = 42 - (i + 1) * 6, y = 70 + i * 6, y1 = 70 + (i + 1) * 6;
+    layer(g, () => poly(g, [x0, y - h0, x1, y1 - h1, x1, y1 + h1, x0, y + h0], col), 0.8);
+  });
+  g.strokeStyle = 'rgba(90,50,20,0.5)'; g.lineWidth = 3;
+  g.beginPath(); g.ellipse(50, 70, 6, 42, 0, 0, TAU); g.stroke();
+  return c;
+}
+
+/** The HUD windsock card: a paper disc with the sock blowing right, turned to point downwind. */
+export function windCard() {
+  const S = 220, c = makeCanvas(S, S);
+  const g = ctx2d(c);
+  layer(g, () => circ(g, S / 2, S / 2, S / 2 - 8, '#fbf3e4'), 1.2);
+  g.strokeStyle = '#7a5f3e'; g.lineWidth = 5;
+  g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 8, 0, TAU); g.stroke();
+  // little leaves round the rim
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    g.save();
+    g.translate(S / 2 + Math.cos(a) * 88, S / 2 + Math.sin(a) * 88);
+    g.rotate(a + Math.PI / 2);
+    g.drawImage(leaf(['#e8962e', '#c8413b', '#f2b441', '#9a7b3a'][i % 4], false), -9, -9, 18, 18);
+    g.restore();
+  }
+  const stripes = ['#e8742e', '#fbf3e4', '#e8742e', '#fbf3e4', '#e8742e'];
+  stripes.forEach((col, i) => {
+    const x0 = 62 + i * 24, x1 = x0 + 24, h0 = 26 - i * 4, h1 = 26 - (i + 1) * 4;
+    poly(g, [x0, S / 2 - h0, x1, S / 2 - h1, x1, S / 2 + h1, x0, S / 2 + h0], col);
+  });
+  g.strokeStyle = '#7a5f3e'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(62, S / 2 - 26); g.lineTo(182, S / 2 - 6); g.lineTo(182, S / 2 + 6); g.lineTo(62, S / 2 + 26); g.closePath(); g.stroke();
+  layer(g, () => circ(g, 56, S / 2, 12, '#c8413b'));
+  return c;
+}
+
+/** Mama Goose: a barnacle goose with a white face, packed for the long flight in a teal knitted scarf. */
+export function goose() {
+  const c = makeCanvas(260, 300);
+  const g = ctx2d(c);
+  // tail and body: soft grey with darker scalloped bars
+  layer(g, () => {
+    g.fillStyle = '#9aa1a8';
+    g.beginPath();
+    g.moveTo(60, 230);
+    g.bezierCurveTo(40, 180, 90, 150, 150, 156);
+    g.bezierCurveTo(220, 162, 250, 200, 236, 236);
+    g.bezierCurveTo(214, 270, 90, 276, 60, 230);
+    g.fill();
+  }, 1.5);
+  g.strokeStyle = 'rgba(40,45,55,0.35)'; g.lineWidth = 3;
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 5; i++) {
+    g.beginPath(); g.arc(110 + i * 24 + row * 6, 186 + row * 18, 11, 0.15, Math.PI - 0.15); g.stroke();
+  }
+  ell(g, 140, 252, 62, 18, 0, '#f4f1ea');
+  // the neck, black
+  layer(g, () => {
+    g.fillStyle = '#26282c';
+    g.beginPath();
+    g.moveTo(70, 196); g.bezierCurveTo(60, 150, 70, 110, 84, 84);
+    g.lineTo(112, 90); g.bezierCurveTo(100, 120, 100, 160, 108, 190);
+    g.closePath(); g.fill();
+  }, 1.2);
+  // a teal knitted scarf with a fringe
+  layer(g, () => {
+    g.fillStyle = '#2f8f83';
+    g.beginPath(); g.ellipse(90, 160, 30, 13, -0.1, 0, TAU); g.fill();
+    poly(g, [104, 164, 126, 204, 110, 208, 92, 170], '#2a7e74');
+  });
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
+  for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(66 + i * 9, 152); g.lineTo(70 + i * 9, 168); g.stroke(); }
+  g.strokeStyle = '#2a7e74'; g.lineWidth = 2.5;
+  for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(110 + i * 5, 207); g.lineTo(112 + i * 5, 218); g.stroke(); }
+  // head: black with a white face
+  layer(g, () => ell(g, 92, 70, 36, 32, 0, '#26282c'), 1.3);
+  ell(g, 84, 74, 26, 22, 0, '#f6f3ec');
+  layer(g, () => poly(g, [60, 72, 36, 80, 60, 86], '#26282c'), 0.6);
+  circ(g, 78, 66, 6.5, '#141a22');
+  circ(g, 80, 63, 2.2, '#ffffff');
+  circ(g, 82, 86, 7, 'rgba(240,130,130,0.45)');
+  // feet
+  layer(g, () => {
+    poly(g, [118, 270, 104, 296, 134, 296], '#3a3632');
+    poly(g, [168, 270, 156, 296, 186, 296], '#3a3632');
+  });
+  return c;
+}
+
+/** Fluff, the littlest gosling: a round ball of yellow-grey down with a tuft on top. */
+export function gosling() {
+  const c = makeCanvas(170, 170);
+  const g = ctx2d(c);
+  layer(g, () => ell(g, 92, 112, 58, 48, 0, '#e9d58a'), 1.3);
+  // downy edge
+  g.fillStyle = '#e9d58a';
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * TAU;
+    circ(g, 92 + Math.cos(a) * 56, 112 + Math.sin(a) * 46, 7, '#e9d58a');
+  }
+  ell(g, 112, 120, 30, 22, 0.3, 'rgba(160,150,120,0.35)');
+  layer(g, () => circ(g, 62, 66, 36, '#f0de98'), 1.2);
+  poly(g, [58, 30, 64, 14, 70, 32], '#e0c870');
+  poly(g, [66, 32, 80, 18, 76, 36], '#e0c870');
+  layer(g, () => poly(g, [30, 66, 10, 74, 32, 80], '#3a3632'), 0.5);
+  circ(g, 52, 60, 7, '#141a22');
+  circ(g, 54, 57, 2.6, '#ffffff');
+  circ(g, 48, 80, 7, 'rgba(240,130,130,0.5)');
+  return c;
+}
+
+/** The ptarmigan, halfway into her white winter coat: brown speckled back, white wings, a red brow. */
+export function ptarmigan() {
+  const c = makeCanvas(220, 200);
+  const g = ctx2d(c);
+  layer(g, () => ell(g, 120, 124, 86, 60, 0, '#a8875e'), 1.5);
+  for (let i = 0; i < 40; i++) {
+    const a = (i * 2.4) % TAU, rr = 20 + ((i * 37) % 50);
+    circ(g, 130 + Math.cos(a) * rr, 108 + Math.sin(a) * rr * 0.5, 3, 'rgba(70,50,30,0.45)');
+  }
+  layer(g, () => ell(g, 140, 148, 62, 34, 0.1, '#f4f1ea'), 1.1);
+  layer(g, () => ell(g, 112, 168, 74, 24, 0, '#f6f3ee'));
+  layer(g, () => circ(g, 58, 82, 38, '#a8875e'), 1.3);
+  for (let i = 0; i < 10; i++) circ(g, 48 + (i * 13) % 40, 64 + (i * 7) % 30, 2.6, 'rgba(70,50,30,0.45)');
+  ell(g, 50, 60, 14, 6, -0.2, '#d8443c');
+  layer(g, () => poly(g, [24, 84, 8, 92, 26, 96], '#3a3632'), 0.5);
+  circ(g, 44, 76, 6, '#141a22');
+  circ(g, 46, 73, 2.2, '#ffffff');
+  circ(g, 46, 96, 7, 'rgba(240,130,130,0.45)');
+  // fluffy white feet, like little slippers
+  layer(g, () => {
+    ell(g, 96, 190, 18, 9, 0, '#ffffff');
+    ell(g, 140, 190, 18, 9, 0, '#ffffff');
+  });
+  return c;
+}
+
+/** Pip's paper kite: a teal and coral diamond with a tail of little bows. */
+export function kite() {
+  const c = makeCanvas(160, 240);
+  const g = ctx2d(c);
+  layer(g, () => {
+    poly(g, [80, 8, 140, 80, 80, 150, 20, 80], '#2f8f83');
+    poly(g, [80, 8, 140, 80, 80, 80], '#e58fb0');
+    poly(g, [80, 80, 20, 80, 80, 150], '#e58fb0');
+  }, 1.2);
+  g.strokeStyle = 'rgba(70,50,30,0.5)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(80, 8); g.lineTo(80, 150); g.moveTo(20, 80); g.lineTo(140, 80); g.stroke();
+  g.strokeStyle = '#7a5a3a'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(80, 150); g.bezierCurveTo(100, 180, 60, 200, 84, 236); g.stroke();
+  for (const [x, y, col] of [[88, 172, '#f2b441'], [72, 198, '#c8413b'], [84, 224, '#f2b441']] as const) {
+    poly(g, [x - 12, y - 7, x, y, x - 12, y + 7], col);
+    poly(g, [x + 12, y - 7, x, y, x + 12, y + 7], col);
+  }
+  circ(g, 64, 60, 5, '#141a22');
+  circ(g, 96, 60, 5, '#141a22');
+  g.strokeStyle = '#141a22'; g.lineWidth = 2.5;
+  g.beginPath(); g.arc(80, 72, 9, 0.2, Math.PI - 0.2); g.stroke();
+  return c;
+}
+
+/** A sprig of lingonberries: glossy little leaves and a cluster of red berries. */
+export function lingonberry() {
+  const c = makeCanvas(140, 140);
+  const g = ctx2d(c);
+  g.strokeStyle = '#6b4a2e'; g.lineWidth = 4; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(70, 132); g.quadraticCurveTo(66, 80, 78, 30); g.stroke();
+  for (const [x, y, a] of [[60, 104, -0.9], [84, 88, 0.9], [62, 66, -0.8], [86, 48, 0.8], [74, 30, 0]] as const) {
+    layer(g, () => ell(g, x, y, 15, 8, a, '#3f7a4a'), 0.6);
+  }
+  for (const [x, y] of [[52, 84], [66, 92], [58, 100], [80, 70], [92, 76], [86, 62]] as const) {
+    layer(g, () => circ(g, x, y, 10, '#d23a3a'), 0.7);
+    circ(g, x - 3, y - 3, 3, 'rgba(255,255,255,0.6)');
+  }
+  return c;
+}
+
+/** A little red-capped mushroom with white spots, the kind in fairy tales. */
+export function mushroom(seed: number) {
+  const r = mulberry(seed);
+  const c = makeCanvas(120, 130);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#f4efe2';
+    g.beginPath();
+    g.moveTo(48, 126); g.quadraticCurveTo(44, 90, 52, 62); g.lineTo(70, 62); g.quadraticCurveTo(78, 90, 74, 126);
+    g.closePath(); g.fill();
+  });
+  layer(g, () => {
+    g.fillStyle = '#d23a3a';
+    g.beginPath();
+    g.moveTo(10, 70); g.bezierCurveTo(14, 14, 106, 14, 110, 70); g.closePath(); g.fill();
+  }, 1.2);
+  for (let i = 0; i < 6; i++) circ(g, 26 + r() * 68, 34 + r() * 30, 4 + r() * 4, '#fbf6ea');
+  return c;
+}
+
+/** A heap of fallen leaves, gold and red. */
+export function leafPile(seed: number) {
+  const r = mulberry(seed);
+  const c = makeCanvas(180, 100);
+  const g = ctx2d(c);
+  const cols = ['#d9772a', '#c8413b', '#f2b441', '#e8962e', '#a8482a'];
+  layer(g, () => ell(g, 90, 78, 80, 22, 0, '#b9692c'));
+  for (let i = 0; i < 34; i++) {
+    const a = r() * Math.PI, rad = r();
+    const x = 90 + Math.cos(a) * 74 * rad, y = 80 - Math.sin(a) * 58 * rad;
+    g.save();
+    g.translate(x, y);
+    g.rotate(r() * TAU);
+    g.drawImage(leaf(cols[Math.floor(r() * cols.length)], true), -14, -14, 28, 28);
+    g.restore();
+  }
+  return c;
+}
+
+// ---------------------------------------------------------------- first frost
+
+/** The snowy owl: round and white with dark flecks, golden eyes, and a lilac knitted shawl. */
+export function owl() {
+  const c = makeCanvas(240, 300);
+  const g = ctx2d(c);
+  layer(g, () => ell(g, 120, 190, 86, 100, 0, '#f6f4ee'), 1.5);
+  for (let i = 0; i < 26; i++) {
+    const x = 60 + ((i * 47) % 120), y = 150 + ((i * 31) % 110);
+    ell(g, x, y, 6, 3, 0.2, 'rgba(60,60,70,0.55)');
+  }
+  // wings folded at the sides
+  layer(g, () => {
+    ell(g, 48, 200, 26, 70, 0.15, '#ecebe4');
+    ell(g, 192, 200, 26, 70, -0.15, '#ecebe4');
+  });
+  // a lilac shawl with a knitted edge
+  layer(g, () => {
+    g.fillStyle = '#9a7bd0';
+    g.beginPath();
+    g.moveTo(48, 132); g.quadraticCurveTo(120, 112, 192, 132); g.lineTo(152, 196); g.lineTo(120, 176); g.lineTo(88, 196);
+    g.closePath(); g.fill();
+  });
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
+  for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(60 + i * 15, 128); g.lineTo(64 + i * 15, 142); g.stroke(); }
+  layer(g, () => circ(g, 120, 84, 70, '#f8f6f0'), 1.3);
+  for (const [x, y] of [[84, 46], [150, 40], [120, 30], [70, 70], [170, 66]]) ell(g, x, y, 5, 2.5, 0, 'rgba(60,60,70,0.5)');
+  // big round golden eyes and a little hooked beak
+  for (const ex of [92, 148]) {
+    circ(g, ex, 86, 22, '#f2c23a');
+    circ(g, ex, 88, 12, '#141a22');
+    circ(g, ex + 4, 83, 4, '#ffffff');
+  }
+  layer(g, () => poly(g, [112, 100, 128, 100, 120, 118], '#3a3632'), 0.5);
+  circ(g, 76, 110, 9, 'rgba(240,130,130,0.4)');
+  circ(g, 164, 110, 9, 'rgba(240,130,130,0.4)');
+  layer(g, () => {
+    for (const fx of [96, 144]) for (let t = -1; t <= 1; t++) ell(g, fx + t * 9, 286, 6, 10, 0, '#4a4440');
+  }, 0.6);
+  return c;
+}
+
+/** Mama Lemming: a round little ball of golden-brown fur with a dark stripe down her back. */
+export function lemming() {
+  const c = makeCanvas(180, 140);
+  const g = ctx2d(c);
+  layer(g, () => ell(g, 96, 88, 72, 46, 0, '#c8964e'), 1.3);
+  ell(g, 104, 60, 42, 14, -0.1, '#5a3e26');
+  ell(g, 90, 108, 48, 22, 0, '#f0e2c4');
+  layer(g, () => circ(g, 44, 82, 34, '#cf9f58'), 1.1);
+  circ(g, 40, 54, 10, '#b07c3e');
+  circ(g, 66, 52, 10, '#b07c3e');
+  circ(g, 30, 78, 6, '#141a22');
+  circ(g, 31, 76, 2, '#ffffff');
+  circ(g, 14, 88, 5, '#c9727a');
+  circ(g, 34, 96, 7, 'rgba(240,130,130,0.45)');
+  layer(g, () => { ell(g, 60, 132, 14, 7, 0, '#e8b98a'); ell(g, 130, 132, 14, 7, 0, '#e8b98a'); }, 0.5);
+  return c;
+}
+
+/** A tuft of cotton grass: soft white puffs on thin stalks. */
+export function cottonGrass() {
+  const c = makeCanvas(120, 150);
+  const g = ctx2d(c);
+  g.strokeStyle = '#6f7d4a'; g.lineWidth = 3; g.lineCap = 'round';
+  const tops: [number, number][] = [[40, 40], [64, 22], [88, 44], [56, 60]];
+  for (const [x, y] of tops) { g.beginPath(); g.moveTo(60, 146); g.quadraticCurveTo(60, 100, x, y); g.stroke(); }
+  for (const [x, y] of tops) {
+    layer(g, () => {
+      for (let i = 0; i < 7; i++) circ(g, x + Math.cos(i) * 9, y + Math.sin(i * 1.3) * 8, 9, '#ffffff');
+    }, 0.6);
+  }
+  return c;
+}
+
+/** The owl's star chart: a rolled-up sheet of midnight blue with gold stars and a ribbon. */
+export function starChart() {
+  const c = makeCanvas(180, 120);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#23395c';
+    g.fillRect(30, 26, 120, 70);
+    ell(g, 30, 61, 14, 35, 0, '#2c4670');
+    ell(g, 150, 61, 14, 35, 0, '#1c2f4e');
+  });
+  g.fillStyle = '#f2c23a';
+  for (const [x, y] of [[56, 44], [80, 60], [104, 40], [122, 70], [92, 82], [68, 76]]) circ(g, x, y, 3, '#f2c23a');
+  g.strokeStyle = 'rgba(242,194,58,0.6)'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(56, 44); g.lineTo(80, 60); g.lineTo(104, 40); g.moveTo(80, 60); g.lineTo(92, 82); g.stroke();
+  layer(g, () => { g.fillStyle = '#c8413b'; g.fillRect(84, 24, 12, 74); }, 0.5);
+  return c;
+}
+
+/** A lantern on a wooden post: dark until it's lit, then a warm glow behind the glass. */
+export function lampPost(lit: boolean) {
+  const c = makeCanvas(140, 320);
+  const g = ctx2d(c);
+  layer(g, () => { g.fillStyle = '#6b4a2e'; g.fillRect(62, 110, 16, 208); g.fillRect(40, 300, 60, 16); }, 1.2);
+  layer(g, () => {
+    poly(g, [40, 40, 100, 40, 92, 26, 48, 26], '#3a3430');
+    g.fillStyle = lit ? '#ffd98a' : '#4a5a74';
+    g.fillRect(44, 42, 52, 58);
+    g.fillStyle = '#3a3430';
+    g.fillRect(40, 100, 60, 10);
+    g.fillRect(68, 42, 4, 58);
+  });
+  if (lit) {
+    ell(g, 70, 74, 8, 13, 0, '#fff6d8');
+  } else {
+    g.fillStyle = 'rgba(255,255,255,0.25)';
+    g.fillRect(48, 46, 10, 30);
+  }
+  circ(g, 70, 20, 7, '#3a3430');
+  return c;
+}
+
+/**
+ * A plate of new lake ice with frost lace across it, a little bigger than a cell so neighbours
+ * overlap into one sheet. `outline` draws just a dashed lace edge, for the ring that freezes next.
+ */
+export function frostPlate(seed: number, outline = false) {
+  const r = mulberry(seed);
+  const S = 128, c = makeCanvas(S, S);
+  const g = ctx2d(c);
+  const pts: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + r() * 0.2, rad = 56 + r() * 8;
+    pts.push(S / 2 + Math.cos(a) * rad, S / 2 + Math.sin(a) * rad);
+  }
+  if (outline) {
+    g.strokeStyle = 'rgba(235,245,255,0.9)';
+    g.lineWidth = 4;
+    g.setLineDash([9, 8]);
+    g.beginPath();
+    g.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+    g.closePath();
+    g.stroke();
+    return c;
+  }
+  poly(g, pts, '#bcd6ee');
+  g.save();
+  g.clip();
+  // frost ferns: little branching feathers of white lace
+  g.strokeStyle = 'rgba(255,255,255,0.85)';
+  g.lineCap = 'round';
+  for (let k = 0; k < 5; k++) {
+    let x = 20 + r() * 88, y = 20 + r() * 88, a = r() * TAU;
+    g.lineWidth = 2;
+    for (let s = 0; s < 6; s++) {
+      const nx = x + Math.cos(a) * 9, ny = y + Math.sin(a) * 9;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+      for (const side of [-1, 1]) {
+        g.beginPath(); g.moveTo(nx, ny); g.lineTo(nx + Math.cos(a + side * 0.9) * 6, ny + Math.sin(a + side * 0.9) * 6); g.stroke();
+      }
+      x = nx; y = ny; a += (r() - 0.5) * 0.6;
+    }
+  }
+  for (let k = 0; k < 14; k++) circ(g, 14 + r() * 100, 14 + r() * 100, 1.5 + r() * 1.5, 'rgba(255,255,255,0.9)');
+  g.restore();
+  return c;
+}
+
+/** A curtain of northern lights: soft green rays fading up into pink, for the night sky. */
+export function aurora(seed: number) {
+  const r = mulberry(seed);
+  const W = 640, H = 300, c = makeCanvas(W, H);
+  const g = ctx2d(c);
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 120; i++) {
+    const x = (i / 120) * W + r() * 6, base = 200 + Math.sin(i * 0.11 + seed) * 40, top = 40 + r() * 60;
+    const grd = g.createLinearGradient(0, base, 0, top);
+    grd.addColorStop(0, 'rgba(120,255,180,0.0)');
+    grd.addColorStop(0.15, 'rgba(110,240,170,0.32)');
+    grd.addColorStop(0.6, 'rgba(90,200,190,0.18)');
+    grd.addColorStop(1, 'rgba(230,120,200,0)');
+    g.fillStyle = grd;
+    g.fillRect(x, top, 4 + r() * 5, base - top + 30);
+  }
+  return c;
+}
+
+// ---------------------------------------------------------------- Book Two: winter
+
+/** Her colours for the festival: teal, sky blue, ice blue, and warm gold for the lantern light. */
+export const WINTER = ['#2f8f83', '#7cc4e0', '#bfe3f0', '#f2c86a'];
+
+/** A marker post with a brass bell on one arm and a little teal paper lantern on the other. */
+export function bellPost(lit: boolean) {
+  const c = makeCanvas(200, 320);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#6b4a2e';
+    g.fillRect(92, 60, 16, 258);
+    g.fillRect(70, 300, 60, 16);
+    g.fillRect(30, 60, 140, 12);
+  }, 1.2);
+  // snow along the arm and on the post's foot
+  ell(g, 100, 58, 74, 7, 0, '#f6f9fb');
+  ell(g, 100, 300, 34, 6, 0, '#f6f9fb');
+  // the bell
+  layer(g, () => {
+    g.strokeStyle = '#4a3a2a'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(52, 72); g.lineTo(52, 86); g.stroke();
+    g.fillStyle = '#d9a63a';
+    g.beginPath();
+    g.moveTo(34, 128); g.quadraticCurveTo(36, 86, 52, 84); g.quadraticCurveTo(68, 86, 70, 128);
+    g.closePath(); g.fill();
+    ell(g, 52, 128, 22, 6, 0, '#b8862a');
+    circ(g, 52, 136, 6, '#8a6420');
+  }, 1);
+  g.fillStyle = 'rgba(255,255,255,0.4)';
+  g.fillRect(42, 94, 5, 24);
+  // the lantern
+  layer(g, () => {
+    g.strokeStyle = '#4a3a2a'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(148, 72); g.lineTo(148, 84); g.stroke();
+    poly(g, [132, 92, 164, 92, 158, 84, 138, 84], '#2f8f83');
+    g.fillStyle = lit ? '#ffd98a' : '#4a6070';
+    g.beginPath(); g.roundRect(130, 92, 36, 42, 8); g.fill();
+    g.fillStyle = '#2f8f83';
+    g.fillRect(130, 132, 36, 7);
+    g.fillRect(146, 92, 4, 40);
+  });
+  if (lit) {
+    // a warm halo round the glass
+    const halo = g.createRadialGradient(148, 112, 6, 148, 112, 40);
+    halo.addColorStop(0, 'rgba(255,220,140,0.55)');
+    halo.addColorStop(1, 'rgba(255,220,140,0)');
+    g.fillStyle = halo;
+    g.fillRect(108, 72, 80, 80);
+    ell(g, 148, 112, 7, 11, 0, '#fff6d8');
+  }
+  return c;
+}
+
+/** A cream speech bubble with a gold note in it: a bell ringing somewhere in the snow. */
+export function bellNote() {
+  const c = makeCanvas(120, 130);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = '#fffaf0';
+    g.beginPath();
+    g.ellipse(60, 54, 50, 48, 0, 0, TAU);
+    g.moveTo(44, 94); g.lineTo(38, 126); g.lineTo(68, 98);
+    g.fill();
+  }, 1.4);
+  layer(g, () => {
+    ell(g, 48, 78, 15, 11, -0.4, '#c98f1e');
+    g.fillStyle = '#c98f1e';
+    g.fillRect(58, 22, 7, 58);
+    g.beginPath();
+    g.moveTo(65, 22); g.quadraticCurveTo(92, 34, 84, 62); g.quadraticCurveTo(82, 44, 65, 40);
+    g.fill();
+  }, 0.6);
+  return c;
+}
+
+/** The long striped scarf Auntie Puffin knits for the guest of honour. */
+export function longScarf() {
+  const c = makeCanvas(300, 170);
+  const g = ctx2d(c);
+  const stripes = [WINTER[0], WINTER[1], '#f4f1ea', WINTER[2]];
+  layer(g, () => {
+    g.save();
+    g.beginPath();
+    g.roundRect(10, 20, 280, 40, 20);
+    g.rect(190, 40, 42, 112);
+    g.clip();
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = stripes[i % stripes.length];
+      g.fillRect(10 + i * 20, 20, 20, 40);
+    }
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = stripes[(i + 1) % stripes.length];
+      g.fillRect(190, 60 + i * 16, 42, 16);
+    }
+    g.restore();
+  }, 1.3);
+  // knitted stitches
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
+  for (let i = 0; i < 26; i++) {
+    g.beginPath(); g.moveTo(16 + i * 10.5, 30); g.lineTo(21 + i * 10.5, 40); g.lineTo(26 + i * 10.5, 30); g.stroke();
+  }
+  g.strokeStyle = WINTER[0]; g.lineWidth = 4;
+  g.beginPath();
+  for (let i = 0; i < 6; i++) { g.moveTo(194 + i * 7, 152); g.lineTo(192 + i * 7, 166); }
+  g.stroke();
+  return c;
+}
+
+/** The festival tree: a snowy pine hung with little paper lanterns and seashells, a star on top. */
+export function festivalTree() {
+  const c = makeCanvas(260, 400);
+  const g = ctx2d(c);
+  g.drawImage(pine(42, 'full'), 0, 40, 260, 390);
+  const r = mulberry(7);
+  // a garland of tiny lanterns, swinging down each tier
+  for (let i = 0; i < 4; i++) {
+    const y = 120 + i * 70, w = 50 + i * 26;
+    g.strokeStyle = 'rgba(90,70,50,0.6)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(130 - w, y); g.quadraticCurveTo(130, y + 26, 130 + w, y); g.stroke();
+    const n = 3 + i;
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = 130 - w + t * w * 2, yy = y + 4 * t * (1 - t) * 13 + 4;
+      layer(g, () => {
+        g.fillStyle = WINTER[(k + i) % 3];
+        g.beginPath(); g.roundRect(x - 8, yy, 16, 20, 5); g.fill();
+      }, 0.5);
+      ell(g, x, yy + 10, 3.5, 6, 0, '#fff3c4');
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const s = shell(i % 2 ? '#f4a9b8' : '#f6d9c8');
+    g.drawImage(s, 70 + r() * 110, 150 + i * 36 + r() * 10, 30, 30);
+  }
+  layer(g, () => g.drawImage(star(), 98, 0, 64, 64), 1.2);
+  return c;
+}
+
+/** A jar of the ptarmigan's lingonberry jam, with a gingham lid. */
+export function jamJar() {
+  const c = makeCanvas(120, 150);
+  const g = ctx2d(c);
+  layer(g, () => {
+    g.fillStyle = 'rgba(220,235,245,0.9)';
+    g.beginPath(); g.roundRect(22, 40, 76, 100, 16); g.fill();
+    g.fillStyle = '#b8283a';
+    g.beginPath(); g.roundRect(28, 60, 64, 74, 12); g.fill();
+  }, 1.2);
+  layer(g, () => {
+    poly(g, [14, 44, 106, 44, 96, 22, 24, 22], WINTER[0]);
+  }, 0.8);
+  g.fillStyle = 'rgba(255,255,255,0.5)';
+  for (let i = 0; i < 5; i++) g.fillRect(24 + i * 16, 24, 8, 18);
+  g.fillStyle = '#fffaf0';
+  g.fillRect(38, 82, 44, 26);
+  for (const [x, y] of [[50, 95], [60, 92], [70, 96]]) circ(g, x, y, 5, '#d63a4a');
+  g.fillStyle = 'rgba(255,255,255,0.45)';
+  g.fillRect(30, 48, 6, 70);
+  return c;
+}
+
+/**
+ * The festival backdrop that folds out behind the party: bunting along the top, a string of paper
+ * lanterns, and the year's photos pegged on a line. `photos` are the scrapbook snapshots (null for a
+ * page with no photo yet), `captions` their season names. Drawn again as each photo loads.
+ */
+export function festivalBackdrop(c: HTMLCanvasElement, photos: (HTMLImageElement | null)[], captions: string[], banner: string) {
+  const W = c.width, H = c.height;
+  const g = ctx2d(c);
+  g.clearRect(0, 0, W, H);
+  // cream card with a soft teal wash toward the bottom
+  const grd = g.createLinearGradient(0, 0, 0, H);
+  grd.addColorStop(0, '#f8f1e4');
+  grd.addColorStop(1, '#dcecef');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(47,143,131,0.5)'; g.lineWidth = 6;
+  g.strokeRect(14, 14, W - 28, H - 28);
+  // little snowflakes printed on the card
+  const r = mulberry(11);
+  g.fillStyle = 'rgba(124,196,224,0.35)';
+  for (let i = 0; i < 70; i++) {
+    const x = r() * W, y = r() * H, s = 3 + r() * 4;
+    g.beginPath();
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; g.moveTo(x, y); g.lineTo(x + Math.cos(a) * s * 2, y + Math.sin(a) * s * 2); }
+    g.strokeStyle = 'rgba(124,196,224,0.35)'; g.lineWidth = 1.5; g.stroke();
+  }
+  // bunting
+  g.strokeStyle = '#8a6a4a'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(20, 40); g.quadraticCurveTo(W / 2, 110, W - 20, 40); g.stroke();
+  for (let i = 0; i < 22; i++) {
+    const t = (i + 0.5) / 22, x = 20 + t * (W - 40), y = 40 + 4 * t * (1 - t) * 35;
+    layer(g, () => poly(g, [x - 24, y - 2, x + 24, y - 2, x, y + 60], [WINTER[0], WINTER[1], '#f4f1ea', WINTER[2], '#e58fb0'][i % 5]), 0.7);
+  }
+  // the banner
+  g.font = 'bold 64px Georgia, serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(45,28,12,0.25)';
+  g.fillText(banner, W / 2 + 3, 158 + 4);
+  g.fillStyle = WINTER[0];
+  g.fillText(banner, W / 2, 158);
+  // the photo line, with a paper print pegged on for each season
+  const n = photos.length, lineY = 230;
+  g.strokeStyle = '#8a6a4a'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(30, lineY); g.quadraticCurveTo(W / 2, lineY + 50, W - 30, lineY); g.stroke();
+  const pw = 270, ph = 210, gap = (W - 60 - n * pw) / (n + 1);
+  photos.forEach((img, i) => {
+    const x = 30 + gap + i * (pw + gap), t = (x + pw / 2 - 30) / (W - 60), y = lineY + 4 * t * (1 - t) * 25;
+    const tilt = (i % 2 ? 1 : -1) * 0.04;
+    g.save();
+    g.translate(x + pw / 2, y);
+    g.rotate(tilt);
+    layer(g, () => { g.fillStyle = '#fffdf8'; g.fillRect(-pw / 2, 6, pw, ph); }, 1.4);
+    if (img) g.drawImage(img, -pw / 2 + 14, 20, pw - 28, (pw - 28) * 0.625);
+    else {
+      g.fillStyle = '#e7eef2';
+      g.fillRect(-pw / 2 + 14, 20, pw - 28, (pw - 28) * 0.625);
+      g.drawImage(heart('#e58fb0'), -24, 50, 48, 48);
+    }
+    g.fillStyle = '#4a3a2a';
+    g.font = 'italic 26px Georgia, serif';
+    g.fillText(captions[i], 0, 20 + (pw - 28) * 0.625 + 26);
+    // a little wooden peg
+    layer(g, () => { g.fillStyle = '#c99a5e'; g.fillRect(-7, -6, 14, 30); }, 0.6);
+    g.restore();
+  });
+  // paper lanterns hanging along the bottom
+  for (let i = 0; i < 9; i++) {
+    const x = 90 + i * ((W - 180) / 8), y = H - 110 + (i % 2) * 14;
+    g.strokeStyle = 'rgba(90,70,50,0.6)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x, H - 150); g.lineTo(x, y); g.stroke();
+    layer(g, () => ell(g, x, y + 30, 26, 32, 0, WINTER[i % 3]), 0.9);
+    ell(g, x, y + 30, 12, 18, 0, 'rgba(255,240,190,0.85)');
+    g.fillStyle = '#4a3a2a';
+    g.fillRect(x - 12, y - 4, 24, 6);
+    g.fillRect(x - 12, y + 60, 24, 6);
+  }
+  return c;
+}

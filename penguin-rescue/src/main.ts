@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Book } from './book';
+import { setCoverFigures } from './cover';
 import { Post } from './fx';
 import { Sound } from './audio';
 import { UI } from './ui';
@@ -72,12 +73,16 @@ const NIGHT = { hemiSky: new THREE.Color(0x5a70b0), hemiGround: new THREE.Color(
 let night = 0;
 /** Daylight follows the season: summer's midnight sun is low, warm and golden. */
 function setSeasonLight(season: string) {
-  const summer = season === 'summer';
-  DAY.lampColor.set(summer ? 0xffb874 : 0xffc98a);
-  DAY.lampPos.set(summer ? -17 : -11, summer ? 21 : 28, summer ? 13 : 15);
-  DAY.hemiSky.set(summer ? 0xfff0dc : 0xe7eeff);
+  const summer = season === 'summer', winter = season === 'winter', autumn = season === 'autumn';
+  // winter keeps the warm lamp but lets the snow stay a cool ice-blue white; autumn is a mellow
+  // afternoon gold under a clear, cool sky
+  DAY.lampColor.set(summer ? 0xffb874 : winter ? 0xffdcb6 : autumn ? 0xffc88e : 0xffc98a);
+  DAY.lampPos.set(summer ? -17 : -11, summer ? 21 : autumn ? 25 : 28, summer ? 13 : 15);
+  DAY.hemiSky.set(summer ? 0xfff0dc : winter ? 0xd6e6ff : autumn ? 0xdfe6f4 : 0xe7eeff);
+  DAY.hemi = winter ? 0.62 : 0.55;
   setNight(night);
 }
+let blizzard = 0;
 function setNight(k: number) {
   night = k;
   hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, k);
@@ -90,18 +95,22 @@ function setNight(k: number) {
   snow.setNight(k);
 }
 
-const book = new Book(scene);
 const post = new Post(renderer, scene, camera);
 const sound = new Sound();
 const ui = new UI(sound);
 // Baked pop-up figures (models/bake.py), named after the art they replace. Any that fail to load
-// keep their flat cutout.
+// keep their flat cutout. Only load the cast used by the active book.
 const modelUrls = import.meta.glob<string>('../models/baked/*.glb', { query: '?url', import: 'default', eager: true });
+const BOOK_MODELS = BOOK === 2
+  // Book Two's winter festival brings back Book One's friends
+  ? new Set(['hero', 'pip', 'pebble', 'tuck', 'grimfin', 'crab', 'eider', 'fluff', 'goose', 'hare', 'lemming', 'owl', 'ptarmigan', 'bobble', 'fox', 'kit', 'puffin', 'walrusSpecs'])
+  : new Set(['hero', 'pip', 'pebble', 'tuck', 'tuckSad', 'grimfin', 'bobble', 'fox', 'kit', 'puffin', 'walrus', 'walrusSpecs']);
 const ART_NAME: Record<string, string> = { grimfin: 'orca' };
 const models: Record<string, THREE.Object3D> = {};
 await Promise.all(
   Object.entries(modelUrls).map(async ([path, url]) => {
     const file = path.split('/').pop()!.replace('.glb', '');
+    if (!BOOK_MODELS.has(file)) return;
     try {
       models[ART_NAME[file] ?? file] = await loadModel(url);
     } catch (e) {
@@ -109,12 +118,16 @@ await Promise.all(
     }
   }),
 );
+setCoverFigures(models);
+const book = new Book(scene);
 const game = new Game(scene, camera, sound, ui, models);
 const snow = new Snow(scene, mobile ? 360 : 700);
 if (mobile) renderer.shadowMap.autoUpdate = false;
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
+  if (!w || !h) return;
+  document.getElementById('objective')?.classList.toggle('mini', w < 600 || h < 500);
   const dpr = maxDpr;
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
@@ -172,26 +185,26 @@ canvas.addEventListener('pointerup', (e) => {
 });
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
-  w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0],
+  KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0],
 };
 window.addEventListener('keydown', (e) => {
   if (ui.open) return;
-  const d = KEYS[e.key];
+  const d = KEYS[e.code] ?? KEYS[e.key];
   if (d) {
     e.preventDefault();
     game.stepDir(d[0], d[1]);
-  } else if (e.key === ' ') {
+  } else if (e.code === 'Space' || e.key === ' ') {
     e.preventDefault();
     game.waitTurn();
-  } else if (e.key === 'j' || e.key === 'J') {
-    if (game.level) ui.openJournal();
-  } else if (e.key === 'm' || e.key === 'M') {
+  } else if (e.code === 'KeyJ') {
+    if (game.level?.ready) ui.openJournal();
+  } else if (e.code === 'KeyM') {
     toggleMute();
-  } else if (e.key === 'l' || e.key === 'L') {
+  } else if (e.code === 'KeyL') {
     game.toggleLantern();
-  } else if (e.key === 'f' || e.key === 'F') {
+  } else if (e.code === 'KeyF') {
     game.useFish();
-  } else if (e.key === 'z' || e.key === 'Z') {
+  } else if (e.code === 'KeyZ') {
     game.undo();
   }
 });
@@ -214,7 +227,11 @@ const rewindFrom = (delay: number) => {
   game.undo();
   rewind = window.setTimeout(() => rewindFrom(170), delay);
 };
-undoBtn.addEventListener('pointerdown', () => rewindFrom(450));
+undoBtn.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  stopRewind();
+  rewindFrom(450);
+});
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) undoBtn.addEventListener(ev, stopRewind);
 // a release anywhere else (or leaving the page) also stops it, so it can't keep rewinding by itself
 window.addEventListener('pointerup', stopRewind);
@@ -223,6 +240,7 @@ undoBtn.addEventListener('click', (e) => e.detail === 0 && game.undo()); // keyb
 lanternBtn.addEventListener('click', () => game.toggleLantern());
 waitBtn.addEventListener('click', () => game.waitTurn());
 fishBtn.addEventListener('click', () => game.useFish());
+game.onGust = (d) => snow.gust(d[0], d[1]);
 game.onLantern = (covered) => {
   lanternBtn.hidden = false;
   lanternBtn.classList.toggle('off', covered);
@@ -233,7 +251,7 @@ let shownTurnBtns = '';
 function syncActions() {
   const L = game.level;
   const turns = !!(L?.def.orca && L.ready);
-  const waits = turns || !!(L?.def.tide && L.ready);
+  const waits = turns || !!((L?.def.tide || L?.def.wind || L?.def.frost) && L.ready);
   const state = `${turns}${waits}${game.fish}${game.undoable}${game.canUndo}`;
   if (state === shownTurnBtns) return;
   shownTurnBtns = state;
@@ -248,7 +266,6 @@ function syncActions() {
 // The tracker shows what's next on this page; tapping it opens the whole journal.
 // Phones show only the main goal in the tracker, to keep the page clear.
 const objective = document.getElementById('objective')!;
-if (window.innerWidth < 600 || window.innerHeight < 500) objective.classList.add('mini');
 objective.addEventListener('click', () => ui.openJournal());
 ui.journalSource = () => game.journal();
 ui.label = t;
@@ -334,6 +351,12 @@ function frame(now: number) {
   if (!renderer.shadowMap.autoUpdate && frameNo++ % 2 === 0) renderer.shadowMap.needsUpdate = true;
   game.update(t);
   if (game.dawn > 0) setNight(1 - game.dawn);
+  else if (game.dusk > 0) setNight(game.dusk);
+  if (game.blizzard !== blizzard) {
+    blizzard = game.blizzard;
+    snow.setBlizzard(blizzard);
+    sound.setBlizzard(blizzard);
+  }
 
   const p = game.focusPoint;
   const follow = game.player.visible && !game.camWide;
@@ -398,7 +421,10 @@ function validMid(m: Mid | undefined, chapter: number): Mid | undefined {
     m.answers.every((a) => Number.isInteger(a) && a >= 0 && a < 4);
   return ok ? { moves: m.moves, answers: m.answers, map: m.map } : undefined;
 }
-const ITEMS = new Set(['lantern', 'boat', 'yarn', 'ball', 'fish', 'specs', 'present', 'bucket', 'whelk']);
+const ITEMS = new Set([
+  'lantern', 'boat', 'yarn', 'ball', 'fish', 'specs', 'present', 'bucket', 'whelk',
+  'eggs', 'shells', 'kite', 'lingon', 'tuft', 'chart', 'bunting', 'berries', 'wool',
+]);
 function loadProgress(): Progress | null {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as (Omit<Progress, 'v'> & { v: number }) | null;
@@ -448,6 +474,33 @@ if (replayAt >= 0) {
   // the scrapbook can be opened from the title card once a chapter has its photo
   scrapBtn.hidden = false;
   scrapBtn.addEventListener('click', () => ui.openJournal('book', true));
+}
+// Andy's letter comes after the Book Two finale; from then on the dedication opens it again.
+const letter = document.getElementById('letter')!;
+function showLetter() {
+  letter.hidden = false;
+  const ok = document.getElementById('letterOk')!;
+  ok.focus();
+  return new Promise<void>((r) => ok.addEventListener('click', () => {
+    letter.hidden = true;
+    r();
+  }, { once: true }));
+}
+const dedication = document.getElementById('dedication')!;
+if (loadScrapbook().winter) {
+  dedication.classList.add('open');
+  dedication.tabIndex = 0;
+  dedication.setAttribute('role', 'button');
+  const label = () => dedication.setAttribute('aria-label', t('letterOpen'));
+  label();
+  onLang(label);
+  dedication.addEventListener('click', () => showLetter());
+  dedication.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      showLetter();
+    }
+  });
 }
 // The other book: Book Two from Book One's title card, and back again.
 const otherBook = document.getElementById('otherBook')!;
@@ -594,7 +647,10 @@ function replayStart(i: number): Progress {
   return {
     v: 2, chapter: i, inv: BOOK === 1 ? ['lantern', 'boat'] : [], fish: BOOK === 1 && done.has('yarn') ? 3 : 0, stars: 0,
     puffin: done.has('yarn'), bobble: done.has('ball'), splashUsed: false, gentle: gentleBox.checked, covered: false,
-    walrus: done.has('specs'), foxes: done.has('kits'), crates: 0, eider: done.has('eggs'), hare: done.has('burrow'),
+    walrus: done.has('specs'), foxes: done.has('kits'), crates: 0,
+    eider: done.has('eggs'), hare: done.has('burrow'),
+    crab: done.has('crab'), shells: done.has('shells'),
+    kite: done.has('kite'), lingon: done.has('lingon'), nest: done.has('nest'), chart: done.has('chart'),
   };
 }
 
@@ -645,6 +701,7 @@ async function run() {
     }
     const season = LEVELS[i].season;
     snow.setRain(season === 'spring');
+    snow.setLeaves(season === 'autumn');
     snow.points.visible = season !== 'summer';
     sound.setRain(season === 'spring');
     sound.setWaves(season === 'summer');
@@ -680,6 +737,7 @@ async function run() {
     (st.missed.length
       ? tr(`. Still to do next time: ${st.missed.join(', ')}.`, `. В следующий раз: ${st.missed.join(', ')}.`)
       : tr('. Every single one. Hooray!', '. Все до единого. Ура!'));
+  if (BOOK === 2) await showLetter();
   document.getElementById('end')!.hidden = false;
 }
 document.getElementById('again')!.addEventListener('click', () => location.reload());

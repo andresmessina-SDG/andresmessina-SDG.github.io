@@ -3,7 +3,7 @@
 A living document. We add to it as we decide things, and keep a log of what was decided and why
 at the bottom. Nothing here is built yet unless it says so.
 
-**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two has Spring (Chapter Six) and Summer (Chapter Seven). Next: Autumn. Star unlocks (outfits) are planned in 3.6, not built.
+**Status:** Book One (five chapters) is finished and live, with every section 2 improvement built (the playtest questions in 2.6 still need a real player). Book Two is finished too: Spring, Summer, Autumn, First Frost and Winter (Chapters Six to Ten), ending at the winter festival. Both title cards carry the dedication "For Eolin", and Andy's letter appears after the Book Two finale (the dedication reopens it from then on). Star unlocks (outfits) are planned in 3.6, not built.
 
 ---
 
@@ -246,6 +246,22 @@ reuse an existing verb, and does it look like paper?
 - **Theme moment:** saying goodbye to the geese as they fly south.
 - **Risk:** being pushed is the most surprising mechanic. The countdown has to be very clear,
   and Gentle mode makes gusts weaker (half as often, or only pushing objects).
+- *As built:* map in `levels.ts` (`autumn`), wind rules in `rules.ts` (`WIND`, `gustTo`). A gust every
+  three moves, turning round like a clock hand (→ ↓ ← ↑), counted inside the move so saves replay
+  it and undo winds it back. A gust pushes you one cell, or carries you over up to three cells of
+  gully; a rock, tree, hill, the windsock or a friend just upwind shelters you. Teal leaves on the
+  ground mark the cells sheltered from the next gust, and an orange square shows where it will take
+  you if you wait. Gentle mode: gusts only move you when you wait on purpose. A nudge while walking
+  carries on to where you were going; a ride over a gully stops you. The HUD card reuses the tide
+  wheel's corner, with dots counting down. Story: Grimfin's farewell spout frightened Fluff the
+  gosling onto a ledge in the big gully; ride → onto it, she climbs into your hood, ride ↓ to the
+  headland, and the geese fly south (goodbyes theme). Side quests: Pip's kite on the rock in the
+  little gully (you can only be blown back, which is the point), and the ptarmigan's three sprigs
+  of lingonberries (jam for the winter festival). Not built: pushing blocks or the boat with the
+  wind. Mama Goose, Fluff and the ptarmigan are Blender figures (`models/cast.py`), facing left like
+  their drawings; Fluff is mirrored in your hood so she looks where you're going. A map checker
+  (BFS over position and wind state) found every star and quest reachable and no trap states.
+  Five stars.
 
 #### Chapter Nine · First Frost · Northern Lights
 - **Look and weather:** night with the aurora rippling across the sky in coloured tissue,
@@ -261,6 +277,25 @@ reuse an existing verb, and does it look like paper?
 - **Friends and side quests:** a lemming family to help dig out before the snow; an owl who
   names the aurora's colours and asks you to find a lost star chart.
 - **Theme moment:** everyone stops to watch the lights. A quiet scene with no puzzle.
+- *As built:* map in `levels.ts` (`frost`), frost rules in `rules.ts` (`frostRings`, `isFrozen`).
+  A lake between two shores. Every lake cell has a ring (its distance from land); every three
+  moves the frost reaches one more ring, and frozen cells slide like the glacier. The next ring is
+  shown as dashed lace. Only fresh moves count, not each square of a slide, so saves replay it and
+  undo winds it back (the turn and the lit lanterns are in the undo snapshot). The channel to the
+  sea (`)`) stays open within two cells of a lit lantern post; lighting one costs no move, and it
+  won't thaw the ice you're standing on. The boat twist became Grimfin: he took a shortcut up the
+  river to watch the lights, and the frost closed the channel behind him. Light all three posts and
+  he swims free, says sorry (he gave everyone a fright), and carries you over the channel if you're
+  on the far bank. Then the owl's hill (`X`) plays the quiet scene: the friends gather, the aurora
+  brightens, the owl names the colours (and the stars, if you found her chart), and a pause with
+  nothing to do but look. The hero carries a small lantern for light; it has no cover button here,
+  and night stars show without it. Side quests: the owl's star chart (on the island in the middle)
+  and three tufts of cotton grass for Mama Lemming's winter nest (the plan's "dig out" became
+  lining the nest, which fits sliding better). A map checker (BFS over position and frost turn)
+  found everything reachable and no trap states. Five stars. The owl (in a lilac knitted
+  shawl) and Mama Lemming are Blender figures; Mama Lemming sits up front on, because a low side-on
+  animal flattens into a puck under the steep camera near the front of the page. Lantern posts,
+  frost plates and the aurora stay drawn paper, like the props in Book One.
 
 #### Chapter Ten · Winter · The Blizzard Homecoming
 - **Look and weather:** heavy snow, a whiteout, then a clear starry sky for the finale.
@@ -273,6 +308,22 @@ reuse an existing verb, and does it look like paper?
   chapter is short, well guided, and mostly a celebration.
 - **Finale:** a winter festival where everyone from both books comes. Grimfin is the guest
   of honour. The year's snapshots hang on a string as a scrapbook spread.
+- *As built:* map in `levels.ts` (`winter`). The whiteout is a canvas sheet floating above the
+  figures, with a clear patch round you and round every rung bell (holes shifted for the camera
+  angle), and a layer of snow streaks racing across it. Pip, Pebble and Tuck walk in a line
+  behind you, along your trail (saved in the undo snapshot). Three bells (`|`) lead home: the next
+  one shows a note over the snow and rings now and then, panned from where it is. Ringing one
+  brings friends from the year out of the snow for a line each (the eider, hare, crab,
+  ptarmigan, owl and lemming, with babies if you helped them). One frozen pond to slide across,
+  and one block to push into the inlet as a floe. The festival gate (`X`) opens once all three
+  bells ring. The fold-out became a gatefold backdrop that rises behind the festival ground and
+  swings open: bunting, "Winter Festival", and the scrapbook photos from each chapter pegged on a
+  string (a heart where one is missing). The blizzard clears to dusk, the tree lights up, and every
+  guest from both books gathers, with the camera fitted to the whole party. Grimfin comes into the
+  harbour as guest of honour and you welcome him. Side quests: three balls of wool for Auntie Puffin
+  (knitted into Grimfin's scarf at the festival: long with all three, short with fewer) and Mama
+  Fox's three kits again. Five stars. A map checker found everything reachable and no trap states;
+  a mid-chapter save replays exactly.
 
 ### 3.5 Alternatives we considered (keep for later)
 - Spring: deep mud that takes two turns to wade through.
@@ -355,3 +406,13 @@ Paper stars will unlock outfits as well as stickers. The idea, to settle before 
 | 2026-11-27 | Spring's dams can't be reset, and stuck-on-thin-ice offers to fold the ice back | Each block only fits its own stream, so a dam is never wrong; folding back means no trap, even after undo history is cleared |
 | 2026-11-27 | Summer's Grimfin trouble: his wave washes the sandcastle away; he says sorry and helps rebuild it | Agreed |
 | 2026-11-27 | Summer leaves out floating ice blocks, the boat and mist | Kept the relaxed chapter simple; the tide and waiting are its idea |
+| 2026-12-15 | The game is a gift, played in Russian; polish what exists first, then Autumn, in a 10-day plan | Asked: a finished product to hand over in 10 days |
+| 2026-12-15 | In Russian, the explorer is a girl (дошла, нашла, застряла) | Agreed; the player is the person it is made for |
+| 2026-12-15 | New covers: cloth, gold foil and an arched cut-paper picture of the friends (the baked figures), with seasonal corner marks on Book Two; Book Two's cloth is teal; the title card sits beside the closed book | Asked for beauty, coziness and cuteness on the covers; teal, celeste and ice blue are her colours |
+| 2026-12-15 | Book One look pass: painted ice blocks, snow hills as two pop-up cut-paper drifts (spring keeps them as last snow), cooler winter daylight | The plain cubes and folded cards read as placeholders next to Book Two |
+| 2026-12-15 | Book Two's end card no longer says the next page is "still being drawn": "Until the next page" | A gift should feel finished |
+| 2026-12-15 | Autumn: the wind turns like a clock, gusts carry you over gullies, the lost gosling rides in your hood | Clock order makes gusts readable without a big forecast UI; carrying Fluff avoids a follower that the wind would also have to push |
+| 2026-12-15 | First Frost: the lake freezes ring by ring, lit lantern posts keep the channel open, and Grimfin is the one stuck in the ice | Keeps Grimfin's trouble-then-forgiveness thread; the boat twist would have needed the sailing mode in a night level |
+| 2026-12-16 | Dedication "For Eolin" (Latin script in Russian too) and Andy's note in his own English words, shown before Book Two's end card | His words and spelling, as he wrote them |
+| 2026-12-16 | Winter: bells you follow by sound through a whiteout; the fold-out became a gatefold photo backdrop at the festival; wool for Grimfin's scarf | Hearing the way is gentler than a maze in fog; the backdrop pays off the scrapbook photos she took all year |
+| 2026-12-15 | Blender figures for Mama Goose, Fluff, the ptarmigan, the snowy owl and Mama Lemming; every Book Two character is now a baked figure | Asked for; props stay drawn paper, as in Book One |
