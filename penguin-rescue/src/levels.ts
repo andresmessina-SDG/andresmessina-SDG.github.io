@@ -30,7 +30,7 @@
 //   C  the sandcastle  x  the hermit crab        D  a jetty (always dry)
 // Book Two, autumn (chapter eight). A gust blows every few moves (see `wind` and WIND in rules.ts):
 //   '  a gully: you can't walk into it, but a gust carries you over   -  a log bridge
-//   y  the windsock    a  Pip's kite             R  a sprig of lingonberries
+//   y  the windsock    a  Tuck's kite            R  a sprig of lingonberries
 //   N  Fluff the gosling, lost on a ledge         V  Mama Goose      &  a goose of the flock
 //   j  the ptarmigan
 // Book Two, first frost (chapter nine), at night. The lake freezes ring by ring (see `frost`):

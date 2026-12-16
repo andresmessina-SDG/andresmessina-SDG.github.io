@@ -155,8 +155,8 @@ const ALL_SIDE: SideDef[] = [
   },
   {
     id: 'kite', chapter: 'autumn', giver: 'pip',
-    title: ["Pip's kite", 'Воздушный змей Пипа'],
-    desc: ['A gust snatched Pip\'s paper kite and dropped it on a rock in the middle of the gully.', 'Порыв ветра вырвал у Пипа бумажного змея и уронил его на скалу посреди оврага.'],
+    title: ["Tuck's kite", 'Воздушный змей Тука'],
+    desc: ['A gust snatched the paper kite Pip gave Tuck at the party and dropped it on a rock in the middle of the gully.', 'Порыв ветра вырвал бумажного змея, которого Пип подарил Туку на празднике, и уронил его на скалу посреди оврага.'],
     reward: ['a kite to fly at the winter festival', 'змей, который полетит на зимнем празднике'],
   },
   {
@@ -1260,7 +1260,7 @@ export class Game {
       frostRing: def.frost ? frostRings(def.map, def.water) : [], ice: new Map(), lamps: new Map(), auroras: [],
     };
     // Friends you never helped don't turn up later.
-    // At the party, the kits have already found the bunting out on the pond island.
+    // At the party, the kits have already found the bunting out on the island in the bay.
     const withFriends = def.id === 'cove' || def.id === 'fog';
     L.grid.forEach((r, z) => r.forEach((ch, x) => {
       if (ch === 'Q' && withFriends && !this.bobbleHelped) r[x] = '.';
@@ -1596,7 +1596,7 @@ export class Game {
           }
           case 'a':
           case 'R': {
-            const [art, h, id, name] = ch === 'a' ? [A.kite(), 0.5, 'kite', tr("Pip's kite", 'змей Пипа')] : [cachedArt('lingon', A.lingonberry), 0.32, 'lingon', tr('a sprig of lingonberries', 'веточка брусники')];
+            const [art, h, id, name] = ch === 'a' ? [A.kite(), 0.5, 'kite', tr("Tuck's kite", 'змей Тука')] : [cachedArt('lingon', A.lingonberry), 0.32, 'lingon', tr('a sprig of lingonberries', 'веточка брусники')];
             const pv = this.stand(L, art, h, p.clone().setY(LAND_Y), later, 4);
             L.items.set(key(c), { id, name, obj: pv });
             L.idlers.push({ obj: pv.userData.inner, phase: rand() * 6, kind: ch === 'a' ? 'sway' : 'bob' });
@@ -2323,7 +2323,7 @@ export class Game {
       if (this.kiteMet || this.inv.has('kite')) {
         q.push(this.sideQuest('kite', this.inv.has('kite')
           ? tr('Take the kite back to Pip', 'Верни змея Пипу')
-          : tr("Fetch Pip's kite from the rock in the little gully", 'Достань змея Пипа со скалы в маленьком овраге')));
+          : tr("Fetch Tuck's kite from the rock in the little gully", 'Достань змея Тука со скалы в маленьком овраге')));
       }
       if (this.ptarmiganMet || this.lingonFound > 0) {
         q.push(this.sideQuest('lingon', this.lingonFound > this.lingonGiven && this.ptarmiganMet
@@ -3877,7 +3877,9 @@ export class Game {
     else cheer.push([pip, tr('With a lantern, of course!', 'С фонариком, конечно!')]);
     await this.ui.say(cheer);
     this.hearts(tuckPv.position, 6);
-    await this.ui.say([[nar, tr('So everyone squeezed into the little paper boat, and pushed off into the fog.', 'И все уместились в бумажном кораблике и отчалили в туман.')]]);
+    await this.ui.say([[nar, this.bobbleHelped
+      ? tr('So everyone squeezed into the little paper boat, and pushed off into the fog, with Bobble paddling bravely behind.', 'И все уместились в бумажном кораблике и отчалили в туман, а Бобл храбро поплыл следом.')
+      : tr('So everyone squeezed into the little paper boat, and pushed off into the fog.', 'И все уместились в бумажном кораблике и отчалили в туман.')]]);
     this.finish?.();
   }
 
@@ -4033,7 +4035,7 @@ export class Game {
       lines.push([puffin, tr('Tuck! Come here, dear. I finished your welcome-home scarf!', 'Тук! Иди сюда, дорогой. Я довязала тебе шарф!')]);
       lines.push([tuck, tr('It is the cosiest scarf in the whole book!', 'Это самый уютный шарф во всей книжке!')]);
     }
-    if (this.bobbleHelped) lines.push([bobble, tr('Did you see my splash? Did you SEE it?', 'Видели мой плюх? Вы ВИДЕЛИ?')]);
+    if (this.bobbleHelped) lines.push([bobble, tr('Did you see my splash? Did you SEE it? And I swam ALL the way home!', 'Видели мой плюх? Вы ВИДЕЛИ? И я сам доплыл до САМОГО дома!')]);
     await this.ui.say(lines);
     const puffinPv = L.actors.get('puffin');
     if (puffinPv) ashore.push(puffinPv);
@@ -4220,14 +4222,14 @@ export class Game {
   private async introParty() {
     const { nar, pebble, pip, tuck, fox, kit } = this.S;
     const lines: Line[] = [
-      [nar, tr('The next morning, the whole shore woke up early. There was going to be a party!', 'На следующее утро весь берег проснулся рано. Ведь сегодня праздник!')],
+      [nar, tr('After a long, cosy sleep, the whole shore was up and bustling. There was going to be a party!', 'Все хорошенько выспались, и вот уже весь берег хлопотал. Ведь сегодня праздник!')],
       [tuck, tr('A party? For ME?', 'Праздник? В честь МЕНЯ?')],
       [pebble, tr('A welcome-home party! But the wind blew our paper bunting all over the page.', 'Праздник в честь возвращения! Только ветер разнёс наши бумажные флажки по всей странице.')],
       [pebble, tr('Could you find all three pieces and bring them to me? Then we can hang them up!', 'Найдёшь все три кусочка и принесёшь мне? Тогда мы их развесим!')],
     ];
     if (this.foxHelped) {
       this.bunting = 1;
-      lines.push([kit, tr('Hee hee! We sniffed one out by the pond! Here!', 'Хи-хи! Мы нашли один у пруда по запаху! Держи!')]);
+      lines.push([kit, tr('Hee hee! We sniffed one out on the little island in the bay! Here!', 'Хи-хи! Мы нашли один по запаху на островке в бухте! Держи!')]);
       lines.push([fox, tr('I told you they have the best noses on the page.', 'Я же говорила: у них самые чуткие носы на странице.')]);
     }
     lines.push([pip, tr("Everybody's coming. Well... almost everybody.", 'Придут все. Ну... почти все.')]);
@@ -4240,7 +4242,14 @@ export class Game {
     if (who === 'pebble') {
       if (this.partyStep === 0 && this.bunting >= 3) return this.hangGarland();
       if (this.partyStep === 0) {
-        return this.ui.say([[pebble, tr(`${this.bunting} of 3 so far! One blew all the way out to the island in the pond.`, `Пока ${this.bunting} из 3! Один улетел аж на островок в пруду.`)]]);
+        const L = this.level!;
+        const onIsland = [...L.items].some(([k, it]) => {
+          const [x, z] = k.split(',').map(Number);
+          return it.id === 'bunting' && DIRS.every(([dx, dz]) => L.def.water.includes(L.def.map[z + dz]?.[x + dx] ?? '~'));
+        });
+        return this.ui.say([[pebble, onIsland
+          ? tr(`${this.bunting} of 3 so far! One blew all the way out to the little island in the bay.`, `Пока ${this.bunting} из 3! Один улетел аж на островок в бухте.`)
+          : tr(`${this.bunting} of 3 so far! The wind blew the others up to the far corners of the page.`, `Пока ${this.bunting} из 3! Остальные ветер унёс в дальние уголки страницы.`)]]);
       }
       if (this.partyStep === 1) return this.ui.say([[pebble, tr("Go on, invite him! Grimfin's at the end of the dock.", 'Ну же, позови его! Гримфин у самого края причала.')]]);
       return this.ui.say([[pebble, tr('Best party ever!', 'Лучший праздник на свете!')]]);
@@ -4390,6 +4399,7 @@ export class Game {
     await this.ui.say([
       [grim, tr('M-me? To a PARTY?', 'М-меня? На ПРАЗДНИК?')],
       [grim, tr('Nobody has ever invited an orca to anything. I only ever watched parties through my spyglass. From very far away.', 'Косаток никогда никуда не зовут. Я только смотрел на чужие праздники в подзорную трубу. Издалека.')],
+      [grim, tr("I only took Tuck because I wanted somebody to play with. That isn't how you make friends, is it?", 'Я утащил Тука только потому, что мне хотелось с кем-нибудь поиграть. Но так ведь друзей не заводят, правда?')],
       [grim, tr("I'm sorry I was so grumpy. And about the cage. And the fog. That was a lot of grumpy.", 'Простите, что я был такой вредный. И за клетку. И за туман. Вредности было многовато.')],
       [tuck, this.cakeDone ? tr('You can say sorry with cake!', 'Извиняйся тортом!') : tr('You can say sorry by dancing!', 'Извиняйся танцем!')],
       [grim, tr('HAR! I mean... hooray!', 'ХА! То есть... ура!')],
@@ -4411,7 +4421,9 @@ export class Game {
       this.hearts(t.position, 6);
     }
     await this.ui.say([
-      [puffin, tr('And one more thing, Grimfin dear. I had a little red yarn left over...', 'И ещё кое-что, Гримфин, дорогой. У меня осталось немножко красной пряжи...')],
+      [puffin, this.puffinHelped
+        ? tr('And one more thing, Grimfin dear. I had a little red yarn left over...', 'И ещё кое-что, Гримфин, дорогой. У меня осталось немножко красной пряжи...')
+        : tr('And one more thing, Grimfin dear. My lost red yarn turned up this morning, so I knitted you a little something...', 'И ещё кое-что, Гримфин, дорогой. Сегодня утром нашлась моя потерянная красная пряжа, и я тебе кое-что связала...')],
       [grim, tr('A SCARF? For ME? *sniff* Nobody ever knitted me anything.', 'ШАРФ? МНЕ? *шмыг* Мне никто никогда ничего не вязал.')],
     ]);
     const scarf = makeCutout(A.scarf(), 0.42, 4);
@@ -4661,7 +4673,7 @@ export class Game {
       if (this.eggsHome >= 3) {
         this.eiderHelped = true;
         lines.push(
-          [eider, tr('All three, safe and warm in the nest! Thank you, little one.', 'Все три в гнёздышке, в тепле и в безопасности! Спасибо тебе, малыш.')],
+          [eider, tr('All three, safe and warm in the nest! Thank you, little one.', 'Все три в гнёздышке, в тепле и в безопасности! Спасибо тебе, малышка.')],
           [eider, tr("Now we wait. They'll hatch in their own time. You can't hurry spring.", 'Теперь будем ждать. Они вылупятся в своё время. Весну не поторопишь.')],
         );
       } else {
@@ -5419,7 +5431,7 @@ export class Game {
     this.kiteMet = true;
     await this.ui.say([
       [grim, tr("I saw her from the water: she's on a little ledge in the middle of the big gully. Nobody can walk there. Only the wind can carry you.", 'Я видел её с воды: она на маленьком уступе посреди большого оврага. Пешком туда не дойти. Туда может донести только ветер.')],
-      [pip, tr('And a gust snatched my kite! It landed on the rock in the middle of the little gully.', 'А у меня порыв ветра вырвал змея! Он упал на скалу посреди маленького оврага.')],
+      [pip, tr('And a gust snatched Tuck\'s kite, the one I gave him at the party! It landed on the rock in the middle of the little gully.', 'А порыв ветра вырвал змея Тука, которого я подарил ему на празднике! Он упал на скалу посреди маленького оврага.')],
       [pebble, tr('Watch the windsock in the corner! It points where the next gust will blow, and the dots count down the hops until it comes.', 'Следи за ветроуказателем в углу! Он показывает, куда подует следующий порыв, а точки считают ходы до него.')],
       [pebble, tr("Stand behind a rock or a tree and the gust can't push you. The teal leaves on the ground show the safe spots.", 'Встань за камень или дерево, и порыв тебя не сдвинет. Бирюзовые листики на земле показывают, где можно укрыться.')],
       [tuck, tr('Or stand right at the edge of a gully, and let the wind carry you across like a leaf. Wheee!', 'А можно встать на самый край оврага, и ветер перенесёт тебя, как листик. Уиии!')],
@@ -5439,7 +5451,7 @@ export class Game {
       this.refreshInventory();
       this.sound.chime([0, 4, 7, 12]);
       this.hearts(L.actors.get('pip')!.position, 6);
-      await this.ui.say([[pip, tr("My kite! Thank you! I'll fly it at the winter festival, high enough for everyone to see.", 'Мой змей! Спасибо! Я запущу его на зимнем празднике, так высоко, чтобы все видели.')]]);
+      await this.ui.say([[pip, tr("Tuck's kite! Thank you! We'll fly it at the winter festival, high enough for everyone to see.", 'Змей Тука! Спасибо! Мы запустим его на зимнем празднике, так высоко, чтобы все видели.')]]);
       this.refreshQuests();
       return;
     }
@@ -6007,13 +6019,13 @@ export class Game {
     type Guest = [string, HTMLCanvasElement, number, string, HTMLCanvasElement[]];
     const groups: Guest[][] = [
       [['eider', this.art.eider, 0.72, this.eiderHelped
-        ? tr('We heard the bell! The chicks hatched in their own time, just as you said. Say hello, little ones!', 'Мы услышали колокольчик! Птенцы вылупились в своё время, как ты и говорила. Поздоровайтесь, малыши!')
+        ? tr('We heard the bell! The chicks hatched in their own time, just as I said they would. Say hello, little ones!', 'Мы услышали колокольчик! Птенцы вылупились в своё время, как я и говорила. Поздоровайтесь, малыши!')
         : tr('We heard the bell! Is this the way to the festival?', 'Мы услышали колокольчик! Это дорога на праздник?'), this.eiderHelped ? [cachedArt('chick', A.chick), cachedArt('chick', A.chick)] : []],
       ['hare', this.art.hare, 0.8, this.hareHelped
         ? tr("My burrow stayed dry and cosy all year. Thank you! I'll hop ahead and tell everyone you're coming.", 'Моя норка весь год была сухой и уютной. Спасибо! Поскачу вперёд и скажу всем, что ты идёшь.')
         : tr("What a blizzard! I'll hop ahead and tell everyone you're coming.", 'Ну и метель! Поскачу вперёд и скажу всем, что ты идёшь.'), []]],
       [['crab', this.art.crab, 0.42, this.crabHelped
-        ? tr('Clack-clack! My new shell is SO roomy. I brought my old flag for the festival!', 'Щёлк-щёлк! Моя новая раковина ТАКАЯ просторная. Я несу свой старый флажок на праздник!')
+        ? tr('Clack-clack! My new shell is SO roomy. I brought the flag from our sandcastle for the festival!', 'Щёлк-щёлк! Моя новая раковина ТАКАЯ просторная. Я принёс флажок с нашего песочного замка на праздник!')
         : tr('Clack-clack! I followed the bell sideways. Crabs always do.', 'Щёлк-щёлк! Я шёл на звон боком. Крабы всегда так ходят.'), []],
       ['ptarmigan', this.art.ptarmigan, 0.64, this.lingonHelped
         ? tr("I've got the lingonberry jam, every last drop! The wind won't take it this time.", 'Брусничное варенье со мной, до последней капельки! На этот раз ветер его не унесёт.')
@@ -6022,7 +6034,7 @@ export class Game {
         ? tr('Hoo! Above the snow clouds, the North Star is shining. Whenever you are lost, it shows the way home. And so do friends.', 'Ух! Над снежными тучами светит Полярная звезда. Если заблудишься, она покажет дорогу домой. И друзья тоже.')
         : tr("Hoo! I couldn't see a thing until the lantern lit. Thank you, little one.", 'Ух! Я ничего не видела, пока не зажёгся фонарь. Спасибо, малышка.'), []],
       ['lemming', this.art.lemming, 0.6, this.nestHelped
-        ? tr("The pups wanted to come too! They slept in the warm nest all autumn, and now they're wide awake.", 'Малыши тоже захотели пойти! Всю осень они спали в тёплом гнёздышке, а теперь совсем проснулись.')
+        ? tr("The pups wanted to come too! They've slept in the warm nest since the first frost, and now they're wide awake.", 'Малыши тоже захотели пойти! С первых заморозков они спали в тёплом гнёздышке, а теперь совсем проснулись.')
         : tr('The pups want to see the festival. Hold paws, everyone!', 'Малыши хотят на праздник. Держитесь за лапки, все!'), this.nestHelped ? [this.art.lemming, this.art.lemming] : []]],
     ];
     const guests = groups[order];
@@ -6209,7 +6221,7 @@ export class Game {
         : tr('My kits found their own way home, following the bells. Clever things!', 'Мои лисята сами нашли дорогу домой, по звону колокольчиков. Умнички!')],
     ]);
     if (this.kiteHelped) {
-      // Pip's kite, rescued in autumn, flies over the festival
+      // Tuck's kite (Pip's present), rescued in autumn, flies over the festival
       const kite = makeCutout(A.kite(), 0.6, 4);
       const k0 = new THREE.Vector3(0.1, 0.5, 0), k1 = new THREE.Vector3(-1.0, 2.3, -0.8);
       kite.position.copy(k0);
@@ -6222,7 +6234,7 @@ export class Game {
         kite.position.lerpVectors(k0, k1, k);
         string.geometry.setFromPoints([new THREE.Vector3(0.2, 0.45, 0.05), kite.position.clone().add(new THREE.Vector3(0, 0.1, 0))]);
       }, easeOut);
-      await this.ui.say([[pip, tr('Look, my kite! I said it would fly at the winter festival!', 'Смотрите, мой змей! Я же говорил, что он полетит на зимнем празднике!')]]);
+      await this.ui.say([[pip, tr('Look, Tuck\'s kite! I said it would fly at the winter festival!', 'Смотрите, змей Тука! Я же говорил, что он полетит на зимнем празднике!')]]);
     }
     const extra: Line[] = [];
     if (this.lingonHelped) extra.push([ptarmigan, tr('Lingonberry jam, everyone! On the fish cake? Why not!', 'Брусничное варенье для всех! На рыбный торт? А почему бы и нет!')]);
