@@ -255,7 +255,7 @@ reuse an existing verb, and does it look like paper?
   carries on to where you were going; a ride over a gully stops you. The HUD card reuses the tide
   wheel's corner, with dots counting down. Story: Grimfin's farewell spout frightened Fluff the
   gosling onto a ledge in the big gully; ride → onto it, she climbs into your hood, ride ↓ to the
-  headland, and the geese fly south (goodbyes theme). Side quests: Pip's kite on the rock in the
+  headland, and the geese fly south (goodbyes theme). Side quests: Tuck's kite (Pip's Book One present) on the rock in the
   little gully (you can only be blown back, which is the point), and the ptarmigan's three sprigs
   of lingonberries (jam for the winter festival). Not built: pushing blocks or the boat with the
   wind. Mama Goose, Fluff and the ptarmigan are Blender figures (`models/cast.py`), facing left like
@@ -417,4 +417,5 @@ Paper stars will unlock outfits as well as stickers. The idea, to settle before 
 | 2026-12-16 | Title and end cards restyled as keepsake cards matching the covers (laid paper, gold rule and corners, cloth-coloured buttons, a teal ribbon for the dedication) | The user loved the new covers and wanted the menu to match |
 | 2026-12-16 | Dedication "For Eolin" (Latin script in Russian too) and Andy's note in his own English words, shown before Book Two's end card | His words and spelling, as he wrote them |
 | 2026-12-16 | Winter: bells you follow by sound through a whiteout; the fold-out became a gatefold photo backdrop at the festival; wool for Grimfin's scarf | Hearing the way is gentler than a maze in fog; the backdrop pays off the scrapbook photos she took all year |
+| 2026-12-16 | Story audit fixes: the autumn kite is Tuck's (Pip's party present), Grimfin says he took Tuck for want of a playmate, Bobble swims home, and lines now match skipped quests (Puffin's yarn, the bunting hint) | Keeps the two books one story; every line must stay true whichever side quests she did |
 | 2026-12-15 | Blender figures for Mama Goose, Fluff, the ptarmigan, the snowy owl and Mama Lemming; every Book Two character is now a baked figure | Asked for; props stay drawn paper, as in Book One |
