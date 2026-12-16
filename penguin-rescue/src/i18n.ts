@@ -76,6 +76,8 @@ const T: Record<string, [string, string]> = {
   ],
   toBook2: ['Book Two: A Year on the Page →', 'Книга вторая: Год на странице →'],
   toBook1: ['← Book One', '← Книга первая'],
+  nextTease: ['But Tuck had only ever seen the shore in winter…', 'Но Тук видел берег только зимой…'],
+  nextBook: ['Open Book Two →', 'Открыть книгу вторую →'],
   endKicker2: ['and the year came all the way round, to winter and to home', 'и год прошёл полный круг — к зиме и к дому'],
   end2: ['The End', 'Конец'],
   endText2: [

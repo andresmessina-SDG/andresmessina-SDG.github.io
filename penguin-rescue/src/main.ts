@@ -504,17 +504,20 @@ if (loadScrapbook().winter) {
     }
   });
 }
-// The other book: Book Two from Book One's title card, and back again.
+// The other book: Book Two from Book One's title card, and back again. Book Two stays a surprise
+// until Book One is finished (its last chapter has a photo); Book One's end card then hands you on.
 const otherBook = document.getElementById('otherBook')!;
-otherBook.hidden = replayAt >= 0;
-otherBook.addEventListener('click', () => {
+otherBook.hidden = replayAt >= 0 || (BOOK === 1 && !loadScrapbook().party?.photo);
+function toOtherBook() {
   const q = new URLSearchParams(location.search);
   q.delete('replay');
   if (BOOK === 2) q.delete('book');
   else q.set('book', '2');
   q.set('lang', lang);
   location.search = q.toString();
-});
+}
+otherBook.addEventListener('click', toOtherBook);
+document.getElementById('toNext')!.addEventListener('click', toOtherBook);
 /** From a chapter played again, back to the title card for the whole book. */
 function leaveReplay() {
   const q = new URLSearchParams(location.search);
@@ -740,6 +743,10 @@ async function run() {
       ? tr(`. Still to do next time: ${st.missed.join(', ')}.`, `. В следующий раз: ${st.missed.join(', ')}.`)
       : tr('. Every single one. Hooray!', '. Все до единого. Ура!'));
   if (BOOK === 2) await showLetter();
+  else {
+    document.getElementById('next')!.hidden = false;
+    document.getElementById('again')!.classList.add('alt');
+  }
   document.getElementById('end')!.hidden = false;
 }
 document.getElementById('again')!.addEventListener('click', () => location.reload());
